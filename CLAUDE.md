@@ -28,6 +28,13 @@ directory; intermediates land in `forge-1.12.2/build/`.
 - `snakeyaml` is pinned at 1.23 intentionally — newer versions break on Windows-encoded config files
 - The `io.github.linktosriram.s3lite` dependency is vendored in `libs/s3lite/` (version 0.0.2) —
   its original JitPack upstream is gone; do not point back at JitPack
+- **Access transformer location matters**: FML 1.12.2 (`ModAccessTransformer.addJar`) only looks
+  for `FMLAT`-referenced cfg files under `META-INF/` inside the jar (the manifest value is a
+  space-separated list of file names). `dynmap_at.cfg` must therefore exist at
+  `src/main/resources/META-INF/dynmap_at.cfg` — with it only at the resource root, no AT rules
+  load and the mod crashes at runtime with `IllegalAccessError` on `Biome.biomeName`. Keep the
+  root copy too: ForgeGradle applies it at build time (that's what makes the private MC fields
+  visible during compilation).
 - The `runServer`/`runClient` tasks are not maintained/tested in this fork
 
 ## Architecture
