@@ -32,11 +32,12 @@ templates:
         shader: stdtexture
         lighting: shadows
         mapzoomin: 1
-      - class: org.dynmap.hdmap.HDMap
-        name: cave
-        title: "Cave"
-        prefix: ct
-        perspective: iso_SE_60_lowres
-        shader: cave
-        lighting: default
-        mapzoomin: 3
+# [fork] Cave view disabled - definition kept below for later re-enable (strip the "# " prefixes to restore):
+#       - class: org.dynmap.hdmap.HDMap
+#         name: cave
+#         title: "Cave"
+#         prefix: ct
+#         perspective: iso_SE_60_lowres
+#         shader: cave
+#         lighting: default
+#         mapzoomin: 3
