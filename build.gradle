@@ -1,19 +1,5 @@
-// Workaround for Shadow not supporting Java 19 classes.
-// Remove this once Shadow updates.
-// See: https://github.com/johnrengelman/shadow/pull/770
-// See: https://discord.com/channels/722722769950998560/793019909055578113/978939925061857315
-buildscript {
-    configurations.all {
-        resolutionStrategy {
-            force("org.ow2.asm:asm:9.5")
-            force("org.ow2.asm:asm-commons:9.5")
-        }
-    }
-}
-
 plugins {
-    //id  "com.github.johnrengelman.shadow" version "7.1.0"
-    id  "io.github.goooler.shadow" version "8.1.7"
+    id  "com.github.johnrengelman.shadow" version "2.0.4"
     id  'java'
     id  'maven-publish'
 }
@@ -22,24 +8,19 @@ apply plugin: 'eclipse'
 
 eclipse {
     project {
-        name = "Dynmap"
+        name = "Dynmap(Forge-Legacy-1.12.2)"
     }
 }
 
 allprojects  {
   repositories {
      mavenLocal()
-     maven { url 'https://libraries.minecraft.net/' }
-     maven { url "https://oss.sonatype.org/content/repositories/releases" }
-     maven { url "https://oss.sonatype.org/content/repositories/snapshots" }
-     maven { url "https://repo.mikeprimm.com" }
      maven { url "https://repo.maven.apache.org/maven2" }
-     maven { url "https://hub.spigotmc.org/nexus/content/repositories/snapshots/" }
-     maven { url "https://repo.codemc.org/repository/maven-public/" }
+     maven { url "https://repo.mikeprimm.com" }
   }
 
   apply plugin: 'java'
-  
+
   group = 'us.dynmap'
   version = '3.9-SNAPSHOT'
 
@@ -52,8 +33,8 @@ ext {
   globals = new Globals()
 }
 
-subprojects {  
-  apply plugin: "io.github.goooler.shadow"
+subprojects {
+  apply plugin: "com.github.johnrengelman.shadow"
   apply plugin: 'java'
   apply plugin: 'maven-publish'
 
@@ -65,8 +46,5 @@ subprojects {
 }
 
 clean {
-  delete "target" 
-}
-
-task setupCIWorkspace {
+  delete "target"
 }

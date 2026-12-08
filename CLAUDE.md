@@ -4,104 +4,88 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Dynmap is a dynamic web mapping plugin/mod for Minecraft servers. It's a multi-platform project supporting Spigot/PaperMC, Forge, and Fabric across multiple Minecraft versions (1.12.2 - 1.21.x).
+This is a hard fork of Dynmap (a dynamic web mapping plugin/mod for Minecraft servers) that
+targets **Minecraft 1.12.2 on Forge ONLY**. All other platforms/versions (Spigot/Bukkit,
+Fabric, Forge 1.14+) have been removed from the codebase and build system.
 
 ## Build Commands
 
 ```bash
-# Build all platforms (requires JDK 21 as default)
-./gradlew setup build
-
-# Build outputs go to /target directory
-
-# Build specific module (for faster iteration, but NOT for PR submissions)
-./gradlew :DynmapCore:build
-
-# Run unit tests (DynmapCore only — JUnit 4)
-./gradlew :DynmapCore:test
-
-# Forge 1.12.2 (requires JDK 8 - set JAVA_HOME accordingly)
-cd oldgradle
-./gradlew setup build
+# Build the mod (JDK 8 required - set JAVA_HOME accordingly)
+./gradlew build
 ```
 
+The reobfuscated mod jar (`Dynmap-<version>-forge-1.12.2.jar`) ends up in the `target/`
+directory; intermediates land in `forge-1.12.2/build/`.
+
 **JDK Requirements:**
-- Default: JDK 21
-- Forge 1.12.2 (oldgradle): JDK 8 strictly required
-- Runtime targets: JDK 8 (1.16-), JDK 16 (1.17.x), JDK 17 (1.18-1.20.4), JDK 21 (1.20.5+)
+- JDK 8 ONLY — Gradle 5.6.4 + ForgeGradle 2.3 do not work on newer JDKs
 
 **Build notes:**
+- The toolchain is legacy by necessity: Gradle 5.6.4 wrapper + ForgeGradle 2.3-SNAPSHOT
+  (resolved from repo.spongepowered.org) + shadow plugin 2.0.4
 - `gradle.properties` sets `org.gradle.parallel=false` and `org.gradle.daemon=false` — do not change these
 - `snakeyaml` is pinned at 1.23 intentionally — newer versions break on Windows-encoded config files
+- The `io.github.linktosriram.s3lite` dependency is vendored in `libs/s3lite/` (version 0.0.2) —
+  its original JitPack upstream is gone; do not point back at JitPack
+- The `runServer`/`runClient` tasks are not maintained/tested in this fork
 
 ## Architecture
 
 ### Module Structure
 
-**Core Shared Modules:**
-- `DynmapCoreAPI/` - Stable public API for external plugins/mods (markers, mod support, rendering). Published to `repo.mikeprimm.com`. The `org.dynmap.renderer` package here defines `DynmapBlockState` — the central block state abstraction used everywhere.
-- `DynmapCore/` - Internal shared implementation (NOT stable - subject to breaking changes)
-- `dynmap-api/` - Bukkit-specific public API
-
-**Platform Implementations:**
-- `spigot/` - Bukkit/PaperMC implementation (`DynmapPlugin.java`)
-- `bukkit-helper-*` - Version-specific NMS code (one per MC version: 1.13-1.21)
-- `fabric-*` - Fabric mod implementations (1.14.4-1.21.x)
-- `forge-*` - Forge mod implementations (1.14.4-1.21.x); `forge-1.12.2` lives in `oldgradle/`
+- `DynmapCoreAPI/` — public API for the mod (markers, mod support, rendering). The `org.dynmap.renderer`
+  package defines `DynmapBlockState` — the central block state abstraction used everywhere.
+- `DynmapCore/` — internal shared implementation (NOT stable - subject to breaking changes)
+- `forge-1.12.2/` — the Forge 1.12.2 mod; the only Gradle module. Entry point: `DynmapMod.java`.
+  Its `sourceSets` pull in the `DynmapCore` and `DynmapCoreAPI` sources/resources via relative
+  paths (`../DynmapCore/src/main/java` etc.), so those modules have no build files of their own.
 
 ### Dependency Flow
 ```
-External Plugins/Mods
+DynmapCoreAPI (public API)
     ↓
-DynmapCoreAPI (stable, published to repo.mikeprimm.com)
+DynmapCore (internal implementation)
     ↓
-DynmapCore (internal, unstable)
-    ↓
-Platform-specific modules (Spigot, Fabric, Forge)
+forge-1.12.2 (platform entry point)
 ```
 
 ### Key Components in DynmapCore
 
-- `DynmapCore.java` — Main coordination hub (~3,100 lines); bootstrapped by each platform
-- `MapManager.java` — Tile rendering orchestration; owns the render thread pool and `FullWorldRenderState` queue
+- `DynmapCore.java` — main coordination hub; bootstrapped by the Forge module
+- `MapManager.java` — tile rendering orchestration; owns the render thread pool and `FullWorldRenderState` queue
 - `hdmap/` — HD map rendering pipeline:
-  - `IsoHDPerspective` — Isometric raytrace engine (the hot rendering path)
-  - `HDBlockModels` / `HDScaledBlockModels` — Block geometry (patch/volumetric/scaled models)
-  - `TexturePack` / `TexturePackLoader` — Texture resolution from resource packs
-  - `hdmap/renderer/` — Custom block renderers (stairs, fences, doors, etc.) implementing `CustomRenderer`
+  - `IsoHDPerspective` — isometric raytrace engine (the hot rendering path)
+  - `HDBlockModels` / `HDScaledBlockModels` — block geometry (patch/volumetric/scaled models)
+  - `TexturePack` / `TexturePackLoader` — texture resolution from resource packs
+  - `hdmap/renderer/` — custom block renderers (stairs, fences, doors, etc.) implementing `CustomRenderer`
   - Shaders (`DefaultHDShader`, `CaveHDShader`, `TopoHDShader`, etc.) — post-process pixel color
   - Lighting (`DefaultHDLighting`, `ShadowHDLighting`, etc.) — light level calculation
-- `storage/` — Storage backends (FileTree, MySQL, MariaDB, PostgreSQL, SQLite, MSSQL, AWS S3)
-- `web/` — Embedded Jetty 9 server with custom HTTP routing (no standard servlet container)
-- `markers/impl/` — Full marker system implementation; public interface is in `DynmapCoreAPI`
-- `utils/MapChunkCache` + `utils/MapIterator` — Abstract interfaces that each platform implements to feed world data into the renderer
+- `storage/` — storage backends (FileTree, MySQL, MariaDB, PostgreSQL, SQLite, MSSQL, AWS S3)
+- `web/` — embedded Jetty 9 server with custom HTTP routing (no standard servlet container)
+- `markers/impl/` — full marker system implementation; public interface is in `DynmapCoreAPI`
+- `utils/MapChunkCache` + `utils/MapIterator` — abstract interfaces that the Forge module implements
 
-### Platform Integration Pattern
+### Platform Integration
 
-Each platform module (Spigot `bukkit-helper-*`, Fabric, Forge) must implement:
-- `MapChunkCache` — Loads and caches chunk data for a tile's required chunks
-- `MapIterator` — Block-by-block iteration over the loaded chunk cache
-- A platform entry point (e.g., `DynmapPlugin` for Spigot) that bootstraps `DynmapCore`
-
-The `bukkit-helper-*` modules contain version-specific NMS code; `spigot/` delegates to the appropriate helper at runtime via reflection.
+`forge-1.12.2` implements the platform integration:
+- `ForgeMapChunkCache.java` — loads and caches chunk data for a tile's required chunks
+- `ForgeWorld.java` / `ForgeMapChunkCache` — block-by-block iteration over the loaded chunk cache
+- `DynmapMod.java` — Forge entry point that bootstraps `DynmapCore`
+- `ClientProxy`/`Proxy` — side-specific initialization
 
 ## Testing
 
-Unit tests exist in `DynmapCore/src/test/` (JUnit 4) covering `Matrix3D`, `Vector3D`, `IpAddressMatcher`, `DynIntHashMap`, and `BufferInputStream`. Run with `./gradlew :DynmapCore:test`.
+Unit tests exist in `DynmapCore/src/test/` (JUnit 4) covering `Matrix3D`, `Vector3D`, `IpAddressMatcher`,
+`DynIntHashMap`, and `BufferInputStream`. Note: they are NOT wired into the Forge module build —
+`./gradlew test` does not run them. Treat them as reference material for the core classes.
 
-Full verification requires:
-1. Building all platforms: `./gradlew setup build` AND `cd oldgradle && ./gradlew setup build`
-2. Manual testing on target Minecraft server platforms
+## Critical Rules for This Fork
 
-## Critical Contribution Rules
-
-**PRs must build and test on ALL platforms including oldgradle. Changes to DynmapCore/DynmapCoreAPI require testing on all platforms.**
-
-- **Java 8 compatibility required** — Code must compile and run on Java 8
-- **Java only** — No Kotlin, Scala, or other JVM languages
-- **No dependency updates** — Library versions are tied to platform compatibility
-- **No platform-specific code** — Must work on Windows, Linux (x86/ARM), macOS, Docker
-- **Small PRs only** — One feature per PR, no style/formatting changes
-- **No mod-specific code** — Use Dynmap APIs instead; external mods should depend on DynmapCoreAPI
-- **Apache License v2** — All code must be compatible
-- **DynmapCoreAPI is the only stable API** — Do not add external dependencies on DynmapCore internals
+- **Java 8 compatibility required** — code must compile and run on Java 8 (Minecraft 1.12.2)
+- **Java only** — no Kotlin, Scala, or other JVM languages
+- **No dependency updates** — library versions are pinned to the legacy toolchain; respect the
+  comments in `forge-1.12.2/build.gradle`
+- **No code for other Minecraft versions or platforms** — do not reintroduce Bukkit/Fabric/newer-Forge code
+- **Small changes only** — one feature per change, no style/formatting-only churn
+- **Apache License v2** — all code must be compatible

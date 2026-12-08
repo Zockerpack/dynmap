@@ -24,22 +24,20 @@ eclipse {
 }
 
 dependencies {
-    implementation 'javax.servlet:javax.servlet-api:3.1'
+    implementation 'javax.servlet:javax.servlet-api:3.1.0'	// '3.1' does not exist on Maven Central
     implementation'org.eclipse.jetty:jetty-server:9.4.26.v20200117'
     implementation 'org.eclipse.jetty:jetty-servlet:9.4.26.v20200117'
     implementation 'com.googlecode.json-simple:json-simple:1.1.1'
     implementation 'org.yaml:snakeyaml:1.23'	// DON'T UPDATE - NEWER ONE TRIPS ON WINDOWS ENCODED FILES
     implementation 'com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20180219.1'
     implementation 'org.postgresql:postgresql:42.2.18'
-    implementation 'io.github.linktosriram.s3lite:core:0.0.2-SNAPSHOT'
-    implementation 'io.github.linktosriram.s3lite:api:0.0.2-SNAPSHOT'
-    implementation 'io.github.linktosriram.s3lite:http-client-url-connection:0.0.2-SNAPSHOT'
-    implementation 'io.github.linktosriram.s3lite:http-client-spi:0.0.2-SNAPSHOT'
-    implementation 'io.github.linktosriram.s3lite:util:0.0.2-SNAPSHOT'
+    implementation 'io.github.linktosriram.s3lite:core:0.0.2'
+    implementation 'io.github.linktosriram.s3lite:api:0.0.2'
+    implementation 'io.github.linktosriram.s3lite:http-client-url-connection:0.0.2'
+    implementation 'io.github.linktosriram.s3lite:http-client-spi:0.0.2'
+    implementation 'io.github.linktosriram.s3lite:util:0.0.2'
     implementation 'jakarta.xml.bind:jakarta.xml.bind-api:3.0.1'
     implementation 'com.sun.xml.bind:jaxb-impl:3.0.0'
-    implementation 'com.googlecode.json-simple:json-simple:1.1.1'
-    implementation 'org.yaml:snakeyaml:1.23'
     implementation 'org.spongepowered:spongeapi:7.0.0'
 }
 
@@ -50,7 +48,9 @@ ext.buildNumber = System.getenv().BUILD_NUMBER ?: "Dev"
 repositories {
     mavenCentral()                                          // Maven Central
     maven { url = 'https://repo.spongepowered.org/maven' }  // SpongePowered
-    maven { url = 'https://jitpack.io/' }                   // JitPack
+    // s3lite used to come from JitPack, but its upstream repo is gone;
+    // jars + poms are vendored in libs/s3lite instead
+    maven { url = uri("${rootDir}/libs/s3lite") }
 }
 
 minecraft {
