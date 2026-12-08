@@ -1667,6 +1667,11 @@ public class MapManager {
         for(int i = 0; i < sz; i++) {
             worlds.get(i).updates.pushUpdate(update);
         }
+        /* Chat messages are delivered event-driven: request an immediate (coalesced)
+         * rebuild+push to the WebSocket subscribers instead of waiting for the next
+         * update cycle */
+        if ((update instanceof Client.ChatMessage) && (core != null))
+            core.requestWebUpdateFlush();
     }
 
     public void pushUpdate(DynmapWorld world, Client.Update update) {

@@ -34,7 +34,9 @@ directory; intermediates land in `forge-1.12.2/build/`.
   clients subscribe per world with a single-use token from `WsTokenServlet` (`/up/wstoken`) and get
   the same filtered JSON the old `ClientUpdateServlet` produced (`ClientUpdateServlet.buildUpdateResponse`
   is shared by both paths). map.js: `startWebSocket()`/`processUpdate()`; polling remains as fallback
-  when `websocketport <= 0`.
+  when `websocketport <= 0`. Chat messages are delivered **event-driven**: `MapManager.pushUpdate`
+  requests a coalesced immediate flush (`InternalClientUpdateComponent.requestFlushUpdates()`,
+  scheduled on the server thread next tick) instead of waiting for the cycle.
 - **Access transformer location matters**: FML 1.12.2 (`ModAccessTransformer.addJar`) only looks
   for `FMLAT`-referenced cfg files under `META-INF/` inside the jar (the manifest value is a
   space-separated list of file names). `dynmap_at.cfg` must therefore exist at

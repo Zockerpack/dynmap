@@ -2756,6 +2756,17 @@ public class DynmapCore implements DynmapCommonAPI {
     	}
     	return msg;
     }
+    /**
+     * Request an immediate (coalesced) flush of the web client updates - used for
+     * event-driven delivery of chat messages instead of waiting for the next update cycle.
+     * No-op if the internal update component is not loaded.
+     */
+    public void requestWebUpdateFlush() {
+        InternalClientUpdateComponent icu = InternalClientUpdateComponent.getSingleton();
+        if (icu != null)
+            icu.requestFlushUpdates();
+    }
+
     public void webChat(final String name, final String message) {
         if(mapManager == null)
             return;

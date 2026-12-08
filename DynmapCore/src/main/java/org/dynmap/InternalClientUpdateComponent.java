@@ -2,6 +2,7 @@ package org.dynmap;
 
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.dynmap.servlet.ClientUpdateServlet;
 import org.dynmap.servlet.SendMessageServlet;
@@ -16,6 +17,7 @@ public class InternalClientUpdateComponent extends ClientUpdateComponent {
     protected long lastTimestamp = 0;
     protected long lastChatTimestamp = 0;
     private long last_confighash;
+    private final AtomicBoolean flushPending = new AtomicBoolean(false);
     private ConcurrentHashMap<String, JSONObject> updates = new ConcurrentHashMap<String, JSONObject>();
     private JSONObject clientConfiguration = null;
     private static InternalClientUpdateComponent singleton;
@@ -139,6 +141,41 @@ public class InternalClientUpdateComponent extends ClientUpdateComponent {
         if (ws != null)
             ws.broadcastWorldUpdates();
     }
+
+    /**
+     * Request an immediate, coalesced rebuild and push of the cached updates. Used for
+     * event-driven delivery (e.g. chat messages): instead of waiting for the next
+     * scheduled update cycle, the rebuild+push is scheduled on the server thread for the
+     * next tick. Multiple requests within the same tick collapse into a single flush.
+     */
+    public void requestFlushUpdates() {
+        if (flushPending.compareAndSet(false, true)) {
+            try {
+                core.getServer().scheduleServerTask(new Runnable() {
+                    @Override
+                    public void run() {
+                        flushPending.set(false);
+                        try {
+                            flushUpdates();
+                        }
+                        catch (Exception e) {
+                            Log.severe("Error during web update flush: " + e.toString());
+                        }
+                    }
+                }, 1);
+            }
+            catch (Exception e) {
+                flushPending.set(false);
+            }
+        }
+    }
+
+    /* Rebuild the cached updates now and push them to WebSocket subscribers */
+    public void flushUpdates() {
+        currentTimestamp = System.currentTimeMillis();
+        lastTimestamp = currentTimestamp;
+        writeUpdates();
+    }
     protected void writeConfiguration() {
         JSONObject clientConfiguration = new JSONObject();
         core.events.trigger("buildclientconfiguration", clientConfiguration);
@@ -150,6 +187,10 @@ public class InternalClientUpdateComponent extends ClientUpdateComponent {
             return singleton.updates.get(wname);
         }
         return null;
+    }
+
+    public static InternalClientUpdateComponent getSingleton() {
+        return singleton;
     }
     public static JSONObject getClientConfig() {
         if(singleton != null)
