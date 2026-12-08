@@ -367,14 +367,21 @@ DynMap.prototype = {
 				componentstoload--;
 				if (componentstoload == 0) {
 					// Actually start updating once all components are loaded.
-					me.update();
-					setTimeout(function() { me.update(); }, me.options.updaterate);
+					if (me.options.websocketport > 0 && !me.options.jsonfile) {
+						me.startWebSocket();
+					}
+					else {
+						me.update();
+						setTimeout(function() { me.update(); }, me.options.updaterate);
+					}
 				}
 			});
 		});
 		if (me.nogui) {
+		if (me.options.websocketport <= 0 || me.options.jsonfile) {
 			setTimeout(function() { me.update(); }, me.options.updaterate);
 		}
+	}
 		else {
 			setTimeout(function() {
 				$.each(configset, function(type, configlist) {
@@ -384,7 +391,7 @@ DynMap.prototype = {
 							.show();
 					}
 				});
-				if(componentstoload > 0)
+				if(componentstoload > 0 && (me.options.websocketport <= 0 || me.options.jsonfile))
 					setTimeout(function() { me.update(); }, me.options.updaterate);
 			}, 15000);
 		}
@@ -608,116 +615,118 @@ DynMap.prototype = {
 			completed();
 		}
 	},
+	processUpdate: function(update) {
+		var me = this;
+		if (!update) {
+			return;
+		}
+		me.alertbox.hide();
+
+		if(update.error) {
+			if(update.error == 'login-required') {
+				me.saveURL();
+				window.location = 'login.html';
+			}
+			else {
+				alert(update.error);
+			}
+			return;
+		}
+		if (me.lasttimestamp == update.timestamp) { // Same as last update?
+			return;
+		}
+
+		if (!me.options.jsonfile) {
+			me.lasttimestamp = update.timestamp;
+		}
+		if(me.options.confighash != update.confighash) {
+			window.location = me.getLink();
+			return;
+		}
+		me.playerfield.text(me.options['msg-players'] + " [" + update.currentcount + "/" + me.options.maxcount + "]");
+
+		me.servertime = update.servertime;
+		var newserverday = (me.servertime > 23100 || me.servertime < 12900);
+		if(me.serverday != newserverday) {
+			me.serverday = newserverday;
+
+			me.updateBackground();
+			if(me.maptype.options.nightandday) {
+				// Readd map.
+				me.map.removeLayer(me.maptype);
+				me.map.addLayer(me.maptype);
+			}
+		}
+
+		var newplayers = {};
+		$.each(update.players, function(index, playerUpdate) {
+			var acct = playerUpdate.account;
+			var player = me.players[acct];
+			if (player) {
+				me.updatePlayer(player, playerUpdate);
+			} else {
+				me.addPlayer(playerUpdate);
+				if(me.initfollow && (me.initfollow == acct)) {
+					me.followPlayer(me.players[acct]);
+					me.initfollow = null;
+				}
+			}
+			newplayers[acct] = player;
+		});
+		var acct;
+		for(acct in me.players) {
+			var player = me.players[acct];
+			if(!(acct in newplayers)) {
+				me.removePlayer(player);
+			}
+		}
+
+		$.each(update.updates, function(index, update) {
+			// Only handle updates that are actually new.
+			if(!me.options.jsonfile || me.lasttimestamp <= update.timestamp) {
+				$(me).trigger('worldupdate', [ update ]);
+
+				swtch(update.type, {
+					tile: function() {
+						me.maptype.updateNamedTile(update.name, update.timestamp);
+					},
+					playerjoin: function() {
+						$(me).trigger('playerjoin', [ update.playerName ]);
+					},
+					playerquit: function() {
+						$(me).trigger('playerquit', [ update.playerName ]);
+					},
+					component: function() {
+						$(me).trigger('component.' + update.ctype, [ update ]);
+					}
+				});
+			}
+			/* remove older messages from chat*/
+			//var timestamp = event.timeStamp;
+			//var divs = $('div[rel]');
+			//divs.filter(function(i){return parseInt(divs[i].attr('rel')) > timestamp+me.options.messagettl;}).remove();
+		});
+
+		$(me).trigger('worldupdated', [ update ]);
+
+		me.lasttimestamp = update.timestamp;
+		me.missedupdates = 0;
+	},
 	update: function() {
 		var me = this;
 
 		if (document.visibilityState === "hidden") {
-		    setTimeout(function() { me.update(); }, me.options.updaterate);
+			setTimeout(function() { me.update(); }, me.options.updaterate);
 			return;
 		}
 
 		$(me).trigger('worldupdating');
 		$.getJSON(me.formatUrl('update', { world: me.world.name, timestamp: me.lasttimestamp, reqid: me.reqid }), function(update) {
 				me.reqid++; // Bump request ID always
-				if (!update) {
-					setTimeout(function() { me.update(); }, me.options.updaterate);
-					return;
-				}
-				me.alertbox.hide();
-
-				if(update.error) {
-					if(update.error == 'login-required') {
-						me.saveURL();
-						window.location = 'login.html';
-					}
-					else {
-						alert(update.error);
-					}
-					return;
-				}
-				if (me.lasttimestamp == update.timestamp) { // Same as last update?
-					setTimeout(function() { me.update(); }, me.options.updaterate);
-					return;
-				}
-
-				if (!me.options.jsonfile) {
-					me.lasttimestamp = update.timestamp;
-				}
-				if(me.options.confighash != update.confighash) {
-				    window.location = me.getLink();
-					return;
-				}
-				me.playerfield.text(me.options['msg-players'] + " [" + update.currentcount + "/" + me.options.maxcount + "]");
-
-				me.servertime = update.servertime;
-				var newserverday = (me.servertime > 23100 || me.servertime < 12900);
-				if(me.serverday != newserverday) {
-					me.serverday = newserverday;
-
-					me.updateBackground();
-					if(me.maptype.options.nightandday) {
-						// Readd map.
-						me.map.removeLayer(me.maptype);
-						me.map.addLayer(me.maptype);
-					}
-				}
-
-				var newplayers = {};
-				$.each(update.players, function(index, playerUpdate) {
-					var acct = playerUpdate.account;
-					var player = me.players[acct];
-					if (player) {
-						me.updatePlayer(player, playerUpdate);
-					} else {
-						me.addPlayer(playerUpdate);
-						if(me.initfollow && (me.initfollow == acct)) {
-							me.followPlayer(me.players[acct]);
-							me.initfollow = null;
-						}
-					}
-					newplayers[acct] = player;
-				});
-				var acct;
-				for(acct in me.players) {
-					var player = me.players[acct];
-					if(!(acct in newplayers)) {
-						me.removePlayer(player);
-					}
-				}
-
-				$.each(update.updates, function(index, update) {
-					// Only handle updates that are actually new.
-					if(!me.options.jsonfile || me.lasttimestamp <= update.timestamp) {
-						$(me).trigger('worldupdate', [ update ]);
-
-						swtch(update.type, {
-							tile: function() {
-								me.maptype.updateNamedTile(update.name, update.timestamp);
-							},
-							playerjoin: function() {
-								$(me).trigger('playerjoin', [ update.playerName ]);
-							},
-							playerquit: function() {
-								$(me).trigger('playerquit', [ update.playerName ]);
-							},
-							component: function() {
-								$(me).trigger('component.' + update.ctype, [ update ]);
-							}
-						});
-					}
-					/* remove older messages from chat*/
-					//var timestamp = event.timeStamp;
-					//var divs = $('div[rel]');
-					//divs.filter(function(i){return parseInt(divs[i].attr('rel')) > timestamp+me.options.messagettl;}).remove();
-				});
-
-				$(me).trigger('worldupdated', [ update ]);
-
-				me.lasttimestamp = update.timestamp;
-				me.missedupdates = 0;
+				me.processUpdate(update);
 				setTimeout(function() { me.update(); }, me.options.updaterate);
 			}, function(status, statusText, request) {
-				me.lasttimestamp--;	// Avoid same TS URL
+				me.lasttimestamp--; // Avoid same TS URL
 				me.missedupdates++;
 				if(me.missedupdates > 2) {
 					me.alertbox
@@ -728,6 +737,70 @@ DynMap.prototype = {
 				setTimeout(function() { me.update(); }, me.options.updaterate);
 			}
 		);
+	},
+	startWebSocket: function() {
+		var me = this;
+		me.websocket = null;
+		me.wsRetryDelay = 1000;
+		$(me).on('worldchanged', function() { me.wsResubscribe(); });
+
+		function wsFailed() {
+			me.missedupdates++;
+			if(me.missedupdates > 2) {
+				me.alertbox
+					.text('Could not update map: lost connection to update server')
+					.show();
+				$(me).trigger('worldupdatefailed');
+			}
+			setTimeout(wsConnect, me.wsRetryDelay);
+			me.wsRetryDelay = Math.min(me.wsRetryDelay * 2, 15000);
+		}
+		function wsConnect() {
+			$.getJSON(me.formatUrl('wstoken', {}), function(tok) {
+				var prot = (window.location.protocol == 'https:') ? 'wss://' : 'ws://';
+				var ws = new WebSocket(prot + window.location.hostname + ':' + me.options.websocketport + '/');
+				me.websocket = ws;
+				ws.onopen = function() {
+					me.wsRetryDelay = 1000;
+					me.missedupdates = 0;
+					me.alertbox.hide();
+					me.wsSendSubscribe(tok.token);
+				};
+				ws.onmessage = function(evt) {
+					var upd = null;
+					try {
+						upd = JSON.parse(evt.data);
+					}
+					catch (e) {
+						return;
+					}
+					me.processUpdate(upd);
+				};
+				ws.onclose = function() {
+					if (me.websocket == ws)
+						me.websocket = null;
+					wsFailed();
+				};
+				ws.onerror = function() { /* close event follows */ };
+			}, function() {
+				wsFailed();
+			});
+		}
+		wsConnect();
+	},
+	wsSendSubscribe: function(token) {
+		var me = this;
+		if (!me.websocket || (me.websocket.readyState != 1) || !me.world)
+			return;
+		me.websocket.send(JSON.stringify({ action: 'subscribe', world: me.world.name, token: token, since: me.lasttimestamp }));
+	},
+	wsResubscribe: function() {
+		var me = this;
+		if (!me.websocket || (me.websocket.readyState != 1))
+			return; /* subscription will happen on (re)open */
+		$.getJSON(me.formatUrl('wstoken', {}), function(tok) {
+			me.wsSendSubscribe(tok.token);
+		});
 	},
 	getTileUrl: function(tileName) {
 		var me = this;

@@ -6,6 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.dynmap.servlet.ClientUpdateServlet;
 import org.dynmap.servlet.SendMessageServlet;
 import org.dynmap.utils.IpAddressMatcher;
+import org.dynmap.web.DynmapWebSocketServer;
 import org.json.simple.JSONObject;
 import static org.dynmap.JSONUtils.*;
 
@@ -133,6 +134,10 @@ public class InternalClientUpdateComponent extends ClientUpdateComponent {
 
             updates.put(dynmapWorld.getName(), update);
         }
+        /* Push the fresh updates to WebSocket clients */
+        DynmapWebSocketServer ws = core.getUpdateWebSocketServer();
+        if (ws != null)
+            ws.broadcastWorldUpdates();
     }
     protected void writeConfiguration() {
         JSONObject clientConfiguration = new JSONObject();

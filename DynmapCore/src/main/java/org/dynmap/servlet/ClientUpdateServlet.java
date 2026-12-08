@@ -28,7 +28,7 @@ import org.json.simple.JSONObject;
 public class ClientUpdateServlet extends HttpServlet {
     private DynmapCore core;
     private Charset cs_utf8 = Charset.forName("UTF-8");
-    
+
     public ClientUpdateServlet(DynmapCore plugin) {
         this.core = plugin;
     }
@@ -50,15 +50,15 @@ public class ClientUpdateServlet extends HttpServlet {
         else {
             String path = req.getPathInfo();
             Matcher match = updatePathPattern.matcher(path);
-        
+
             if (!match.matches()) {
                 resp.sendError(404, "World not found");
                 return;
             }
-        
+
             String worldName = match.group(1);
             String timeKey = match.group(2);
-        
+
             DynmapWorld dynmapWorld = null;
             if(core.mapManager != null) {
                 dynmapWorld = core.mapManager.getWorld(worldName);
@@ -74,62 +74,10 @@ public class ClientUpdateServlet extends HttpServlet {
             } catch (NumberFormatException e) {
             }
 
-            JSONObject u = new JSONObject();
-            //s(u, "timestamp", current);
-            JSONObject upd = InternalClientUpdateComponent.getWorldUpdate(dynmapWorld.getName());
-            if(upd != null)
-                u.putAll(upd);
-            boolean see_all = true;
-            if(core.player_info_protected) {
-                if(guest) {
-                    see_all = false;
-                }
-                else {
-                    see_all = core.getServer().checkPlayerPermission(user, "playermarkers.seeall");
-                }
-            }
-            if(!see_all) {
-                JSONArray players = (JSONArray)g(u, "players");
-                JSONArray newplayers = new JSONArray();
-                u.put("players",  newplayers);
-                if(players != null) {
-                    for(ListIterator<JSONObject> iter = players.listIterator(); iter.hasNext();) {
-                        JSONObject p = iter.next();
-                        JSONObject newp = new JSONObject();
-                        newp.putAll(p);
-                        newplayers.add(newp);
-                        boolean hide;
-                        if(!guest) {
-                            hide = !core.testIfPlayerVisibleToPlayer(user, (String)newp.get("name"));
-                        }
-                        else {
-                            hide = true;
-                        }
-                        if(hide) {
-                            s(newp, "world", "-some-other-bogus-world-");
-                            s(newp, "x", 0.0);
-                            s(newp, "y", 64.0);
-                            s(newp, "z", 0.0);
-                            s(newp, "health", 0);
-                            s(newp, "armor", 0);
-                        }
-                    }
-                }
-            }
-            JSONArray updates = (JSONArray)u.get("updates");
-            JSONArray newupdates = new JSONArray();
-            u.put("updates", newupdates);
-            if(updates != null) {
-                for(ListIterator<Client.Update> iter = updates.listIterator(); iter.hasNext();) {
-                    Client.Update update = iter.next();
-                    if(update.timestamp >= since) {
-                        newupdates.add(update);
-                    }
-                }
-            }
+            JSONObject u = buildUpdateResponse(core, user, InternalClientUpdateComponent.getWorldUpdate(dynmapWorld.getName()), since);
             bytes = u.toJSONString().getBytes(cs_utf8);
         }
-        
+
         String dateStr = new Date().toString();
         resp.addHeader(HttpField.Date, dateStr);
         resp.addHeader(HttpField.ContentType, "text/plain; charset=utf-8");
@@ -138,5 +86,73 @@ public class ClientUpdateServlet extends HttpServlet {
         resp.addHeader(HttpField.ContentLength, Integer.toString(bytes.length));
 
         resp.getOutputStream().write(bytes);
+    }
+
+    /**
+     * Build the update response JSON for a given user. Shared by the polled update servlet
+     * and the WebSocket update server: applies the login-required check, the player-info
+     * protection (hiding positions of players the user may not see) and the 'since'
+     * filtering of the update list.
+     */
+    @SuppressWarnings("unchecked")
+    public static JSONObject buildUpdateResponse(DynmapCore core, String user, JSONObject cachedUpdate, long since) {
+        boolean guest = (user == null) || user.equals(LoginServlet.USERID_GUEST);
+        if(core.getLoginRequired() && guest) {
+            JSONObject json = new JSONObject();
+            s(json, "error", "login-required");
+            return json;
+        }
+        JSONObject u = new JSONObject();
+        if(cachedUpdate != null)
+            u.putAll(cachedUpdate);
+        boolean see_all = true;
+        if(core.player_info_protected) {
+            if(guest) {
+                see_all = false;
+            }
+            else {
+                see_all = core.getServer().checkPlayerPermission(user, "playermarkers.seeall");
+            }
+        }
+        if(!see_all) {
+            JSONArray players = (JSONArray)g(u, "players");
+            JSONArray newplayers = new JSONArray();
+            u.put("players",  newplayers);
+            if(players != null) {
+                for(ListIterator<JSONObject> iter = players.listIterator(); iter.hasNext();) {
+                    JSONObject p = iter.next();
+                    JSONObject newp = new JSONObject();
+                    newp.putAll(p);
+                    newplayers.add(newp);
+                    boolean hide;
+                    if(!guest) {
+                        hide = !core.testIfPlayerVisibleToPlayer(user, (String)newp.get("name"));
+                    }
+                    else {
+                        hide = true;
+                    }
+                    if(hide) {
+                        s(newp, "world", "-some-other-bogus-world-");
+                        s(newp, "x", 0.0);
+                        s(newp, "y", 64.0);
+                        s(newp, "z", 0.0);
+                        s(newp, "health", 0);
+                        s(newp, "armor", 0);
+                    }
+                }
+            }
+        }
+        JSONArray updates = (JSONArray)u.get("updates");
+        JSONArray newupdates = new JSONArray();
+        u.put("updates", newupdates);
+        if(updates != null) {
+            for(ListIterator<Client.Update> iter = updates.listIterator(); iter.hasNext();) {
+                Client.Update update = iter.next();
+                if(update.timestamp >= since) {
+                    newupdates.add(update);
+                }
+            }
+        }
+        return u;
     }
 }

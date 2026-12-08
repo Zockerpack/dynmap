@@ -28,6 +28,13 @@ directory; intermediates land in `forge-1.12.2/build/`.
 - `snakeyaml` is pinned at 1.23 intentionally — newer versions break on Windows-encoded config files
 - The `io.github.linktosriram.s3lite` dependency is vendored in `libs/s3lite/` (version 0.0.2) —
   its original JitPack upstream is gone; do not point back at JitPack
+- **Web updates are WebSocket-pushed** (no more AJAX polling by default): `DynmapWebSocketServer`
+  (org.dynmap.web, Java-WebSocket 1.5.7, shaded+relocated with slf4j-api) listens on `websocket-port`
+  (default 8124; 0 = disabled). `InternalClientUpdateComponent.writeUpdates()` broadcasts each cycle;
+  clients subscribe per world with a single-use token from `WsTokenServlet` (`/up/wstoken`) and get
+  the same filtered JSON the old `ClientUpdateServlet` produced (`ClientUpdateServlet.buildUpdateResponse`
+  is shared by both paths). map.js: `startWebSocket()`/`processUpdate()`; polling remains as fallback
+  when `websocketport <= 0`.
 - **Access transformer location matters**: FML 1.12.2 (`ModAccessTransformer.addJar`) only looks
   for `FMLAT`-referenced cfg files under `META-INF/` inside the jar (the manifest value is a
   space-separated list of file names). `dynmap_at.cfg` must therefore exist at

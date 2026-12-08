@@ -66,6 +66,7 @@ import org.dynmap.utils.BufferOutputStream;
 import org.dynmap.utils.ImageIOManager;
 import org.dynmap.web.BanIPFilter;
 import org.dynmap.web.CustomHeaderFilter;
+import org.dynmap.web.DynmapWebSocketServer;
 import org.dynmap.web.FileNameFilter;
 import org.dynmap.web.FilterHandler;
 import org.dynmap.web.HandlerRouter;
@@ -102,6 +103,8 @@ public class DynmapCore implements DynmapCommonAPI {
     private Server webServer = null;
     private String webhostname = null;
     private int webport = 0;
+    private int websocketport = 0;
+    private DynmapWebSocketServer updateWebSocketServer = null;
     private HandlerRouter router = null;
     public MapManager mapManager = null;
     public PlayerList playerList;
@@ -963,6 +966,7 @@ public class DynmapCore implements DynmapCommonAPI {
         }
         webhostname = configuration.getString("webserver-bindaddress", ip);
         webport = configuration.getInteger("webserver-port", 8123);
+        websocketport = configuration.getInteger("websocket-port", 8124);
 
         int maxconnections = configuration.getInteger("max-sessions", 30);
         if(maxconnections < 2) maxconnections = 2;
@@ -981,6 +985,9 @@ public class DynmapCore implements DynmapCommonAPI {
         webServer.setConnectors(new Connector[]{connector});
 
         webServer.setStopAtShutdown(true);
+        if (websocketport > 0) {
+            updateWebSocketServer = new DynmapWebSocketServer(this, new InetSocketAddress(webhostname, websocketport));
+        }
         //webServer.setGracefulShutdown(1000);
         final boolean allow_symlinks = configuration.getBoolean("allow-symlinks", false);
         router = new HandlerRouter() {{
@@ -1052,6 +1059,17 @@ public class DynmapCore implements DynmapCommonAPI {
             addServlet("/up/login", login);
             addServlet("/up/register", login);
         }
+        if (updateWebSocketServer != null) {
+            addServlet("/up/wstoken", new WsTokenServlet(this));
+        }
+    }
+
+    public DynmapWebSocketServer getUpdateWebSocketServer() {
+        return updateWebSocketServer;
+    }
+
+    public int getWebsocketPort() {
+        return websocketport;
     }
     
     public boolean isLoginSupportEnabled() {
@@ -1089,6 +1107,14 @@ public class DynmapCore implements DynmapCommonAPI {
         } catch (Exception e) {
             Log.severe("Failed to start WebServer on address " + webhostname + ":" + webport + " : " + e.getMessage());
         }
+        if (updateWebSocketServer != null) {
+            try {
+                updateWebSocketServer.start();
+                Log.info("WebSocket update server started on address " + webhostname + ":" + websocketport);
+            } catch (Exception e) {
+                Log.severe("Failed to start WebSocket update server on address " + webhostname + ":" + websocketport + " : " + e.getMessage());
+            }
+        }
     }
 
     public void disableCore() {
@@ -1109,6 +1135,15 @@ public class DynmapCore implements DynmapCommonAPI {
                 Log.severe("Failed to stop WebServer!", e);
             }
             webServer = null;
+        }
+
+        if (updateWebSocketServer != null) {
+            try {
+                updateWebSocketServer.stop();
+            } catch (Exception e) {
+                Log.severe("Failed to stop WebSocket update server!", e);
+            }
+            updateWebSocketServer = null;
         }
 
         if (componentManager != null) {

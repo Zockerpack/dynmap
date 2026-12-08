@@ -333,6 +333,12 @@ exportpath: export
 # The TCP-port the webserver will listen on.
 webserver-port: 8123
 
+# The TCP-port the WebSocket update server will listen on. Web UI clients connect to it to
+# receive real-time map updates (player positions, tile updates, chat) via push, instead of
+# polling the update endpoint. Set to 0 to disable - the web UI will then fall back to polling.
+# Note: this is a second TCP port - if you firewall or reverse-proxy the web port, account for this one too.
+websocket-port: 8124
+
 # Maximum concurrent session on internal web server - limits resources used in Bukkit server
 max-sessions: 30
 

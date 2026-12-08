@@ -40,6 +40,10 @@ the map via its embedded web server (port 8123 by default — see `configuration
 
 ## Notes
 
+- Map updates are pushed to the web UI over a **WebSocket server** (Java-WebSocket, default port
+  8124, configurable via `websocket-port` in configuration.txt; set to 0 to disable, in which case
+  the web UI falls back to polling the update endpoint). Clients authenticate with a single-use
+  token from `up/wstoken`, bound to their web session.
 - The `runServer`/`runClient` dev-environment tasks are **not maintained** in this fork.
 - The `io.github.linktosriram.s3lite` dependency (S3 map storage) is vendored in `libs/s3lite/`
   as version `0.0.2`; the original JitPack repository no longer exists.

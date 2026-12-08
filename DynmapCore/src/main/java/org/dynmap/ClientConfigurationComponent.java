@@ -14,6 +14,7 @@ public class ClientConfigurationComponent extends Component {
                 ConfigurationNode c = core.configuration;
                 s(t, "confighash", core.getConfigHashcode());
                 s(t, "updaterate", c.getFloat("updaterate", 1.0f));
+                s(t, "websocketport", core.getWebsocketPort());
                 s(t, "showplayerfacesinmenu", c.getBoolean("showplayerfacesinmenu", true));
                 s(t, "joinmessage", c.getString("joinmessage", "%playername% joined"));
                 s(t, "quitmessage", c.getString("quitmessage", "%playername% quit"));
