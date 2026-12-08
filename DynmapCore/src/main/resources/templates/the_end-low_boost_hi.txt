@@ -22,14 +22,15 @@ templates:
         lighting: brightnight
         # Adjust extra zoom in levels - default is 2
         mapzoomin: 4
-      - class: org.dynmap.hdmap.HDMap
-        name: the_end
-        title: "Surface"
-        prefix: st
-        perspective: iso_SE_30_lowres
-        shader: stdtexture
-        lighting: brightnight
-        # Adjust extra zoom in levels - default is 2
-        mapzoomin: 4
-        boostzoom: 2
+# [fork] IsoHD view disabled (Flat-only rendering in this fork) - kept below for later re-enable (strip the "# " prefixes to restore):
+#       - class: org.dynmap.hdmap.HDMap
+#         name: the_end
+#         title: "Surface"
+#         prefix: st
+#         perspective: iso_SE_30_lowres
+#         shader: stdtexture
+#         lighting: brightnight
+#         # Adjust extra zoom in levels - default is 2
+#         mapzoomin: 4
+#         boostzoom: 2
         

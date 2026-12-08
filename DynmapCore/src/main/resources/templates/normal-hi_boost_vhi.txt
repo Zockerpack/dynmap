@@ -21,15 +21,16 @@ templates:
         shader: stdtexture
         lighting: shadows
         mapzoomin: 4
-      - class: org.dynmap.hdmap.HDMap
-        name: surface
-        title: "Surface"
-        prefix: t
-        perspective: iso_SE_30_hires
-        shader: stdtexture
-        lighting: shadows
-        mapzoomin: 2
-        boostzoom: 1
+# [fork] IsoHD view disabled (Flat-only rendering in this fork) - kept below for later re-enable (strip the "# " prefixes to restore):
+#       - class: org.dynmap.hdmap.HDMap
+#         name: surface
+#         title: "Surface"
+#         prefix: t
+#         perspective: iso_SE_30_hires
+#         shader: stdtexture
+#         lighting: shadows
+#         mapzoomin: 2
+#         boostzoom: 1
 # [fork] Cave view disabled - definition kept below for later re-enable (strip the "# " prefixes to restore):
 #       - class: org.dynmap.hdmap.HDMap
 #         name: cave

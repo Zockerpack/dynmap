@@ -24,15 +24,16 @@ templates:
         background: "#300806"
         # Adjust extra zoom in levels - default is 2
         mapzoomin: 4
-      - class: org.dynmap.hdmap.HDMap
-        name: nether
-        title: "Surface"
-        prefix: nt
-        perspective: iso_SE_30_lowres
-        shader: stdtexture
-        lighting: nethershadows
-        # Map background color (day or night)
-        background: "#300806"
-        # Adjust extra zoom in levels - default is 2
-        mapzoomin: 4
-        boostzoom: 2
+# [fork] IsoHD view disabled (Flat-only rendering in this fork) - kept below for later re-enable (strip the "# " prefixes to restore):
+#       - class: org.dynmap.hdmap.HDMap
+#         name: nether
+#         title: "Surface"
+#         prefix: nt
+#         perspective: iso_SE_30_lowres
+#         shader: stdtexture
+#         lighting: nethershadows
+#         # Map background color (day or night)
+#         background: "#300806"
+#         # Adjust extra zoom in levels - default is 2
+#         mapzoomin: 4
+#         boostzoom: 2

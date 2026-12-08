@@ -21,13 +21,14 @@ templates:
         shader: stdtexture
         lighting: brightnight
         mapzoomin: 5
-      - class: org.dynmap.hdmap.HDMap
-        name: the_end
-        title: "Surface"
-        prefix: st
-        perspective: iso_SE_30_hires
-        shader: stdtexture
-        lighting: brightnight
-        mapzoomin: 3
-        boostzoom: 2
+# [fork] IsoHD view disabled (Flat-only rendering in this fork) - kept below for later re-enable (strip the "# " prefixes to restore):
+#       - class: org.dynmap.hdmap.HDMap
+#         name: the_end
+#         title: "Surface"
+#         prefix: st
+#         perspective: iso_SE_30_hires
+#         shader: stdtexture
+#         lighting: brightnight
+#         mapzoomin: 3
+#         boostzoom: 2
         
