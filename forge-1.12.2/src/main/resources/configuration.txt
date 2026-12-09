@@ -219,6 +219,11 @@ tiles-rendered-at-once: 2
 # in more competition for CPU resources with other processes
 usenormalthreadpriority: true
 
+# Enable render debugging: logs each tile as it starts rendering (tile coordinates, world and map,
+# number of chunks needed) and again when it completes, including the time spent loading the chunk
+# cache vs. actually rendering the tile and the remaining render queue size
+render-debug: false
+
 # Save and restore pending tile renders - prevents their loss on server shutdown or /reload
 saverestorepending: true
 

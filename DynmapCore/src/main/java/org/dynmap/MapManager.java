@@ -64,6 +64,7 @@ public class MapManager {
     private long timeslice_int = 0; /* In milliseconds */
     private int max_chunk_loads_per_tick = DEFAULT_CHUNKS_PER_TICK;
     private int parallelrendercnt = 0;
+    private boolean renderdebug = false;
     private int progressinterval = 100;
     private int tileupdatedelay = 30;
     private int savependingperiod = 15 * 60; // every 15 minutes, by default
@@ -344,6 +345,9 @@ public class MapManager {
         }
         public synchronized boolean isEmpty() {
             return ring.isEmpty() && priority.isEmpty();
+        }
+        public synchronized int size() {
+            return ring.size() + priority.size();
         }
         /* Re-partition all queued tiles against the current viewer view / ring center */
         public synchronized void repartition() {
@@ -872,6 +876,7 @@ public class MapManager {
         }
 
         private boolean processTile(MapTile tile, long tstart, int parallelcnt) {
+            long dbg_t0 = renderdebug ? System.nanoTime() : 0;
             /* Get list of chunks required for tile */
             List<DynmapChunk> requiredChunks = tile.getRequiredChunks();
             /* If we are doing radius limit render, see if any are inside limits */
@@ -886,9 +891,11 @@ public class MapManager {
                 if(!good) requiredChunks = Collections.emptyList();
             }
             /* Fetch chunk cache from server thread */
+            long dbg_cache0 = renderdebug ? System.nanoTime() : 0;
             MapChunkCache cache = core.getServer().createMapChunkCache(world, requiredChunks, tile.isBlockTypeDataNeeded(), 
                                                       tile.isHightestBlockYDataNeeded(), tile.isBiomeDataNeeded(), 
                                                       tile.isRawBiomeDataNeeded());
+            long dbg_cache1 = renderdebug ? System.nanoTime() : 0;
             if(cache == null) {
                 /* If world unloaded, don't cancel */
                 if(world.isLoaded() == false) {
@@ -914,6 +921,9 @@ public class MapManager {
                     if (skipTile) {
                         skipcnt++;
                     } else {
+                        if (renderdebug)
+                            Log.info("RenderDebug: tile (" + tile.tileOrdinalX() + "," + tile.tileOrdinalY() + ") world '" + world.getName() + "' - rendering (" + requiredChunks.size() + " chunks)");
+                        long dbg_r0 = renderdebug ? System.nanoTime() : 0;
                         double[] rect = tileWorldRect(requiredChunks);
                         if (rect != null)
                             noteRenderTileStart(world, tile, rect);
@@ -924,6 +934,8 @@ public class MapManager {
                             if (rect != null)
                                 noteRenderTileEnd(world, tile);
                         }
+                        if (renderdebug)
+                            Log.info("RenderDebug: tile (" + tile.tileOrdinalX() + "," + tile.tileOrdinalY() + ") done - " + elapsedMs(dbg_cache0, dbg_cache1) + "ms chunk cache, " + elapsedMs(dbg_r0, System.nanoTime()) + "ms render, " + elapsedMs(dbg_t0, System.nanoTime()) + "ms total");
                     }
                 }
             }
@@ -938,6 +950,8 @@ public class MapManager {
                         skipcnt++;
                     } else {
                         long rt0 = System.nanoTime();
+                        if (renderdebug)
+                            Log.info("RenderDebug: tile (" + tile.tileOrdinalX() + "," + tile.tileOrdinalY() + ") world '" + world.getName() + "'" + ((map != null) ? (" map '" + map.getName() + "'") : "") + " - rendering (" + requiredChunks.size() + " chunks)");
                         double[] rect = tileWorldRect(requiredChunks);
                         if (rect != null)
                             noteRenderTileStart(world, tile, rect);
@@ -948,8 +962,11 @@ public class MapManager {
                             if (rect != null)
                                 noteRenderTileEnd(world, tile);
                         }
-                        total_render_ns.addAndGet(System.nanoTime()-rt0);
+                        long dbg_render_ns = System.nanoTime() - rt0;
+                        total_render_ns.addAndGet(dbg_render_ns);
                         rendercalls.incrementAndGet();
+                        if (renderdebug)
+                            Log.info("RenderDebug: tile (" + tile.tileOrdinalX() + "," + tile.tileOrdinalY() + ") done - " + elapsedMs(dbg_cache0, dbg_cache1) + "ms chunk cache, " + elapsedMs(rt0, rt0 + dbg_render_ns) + "ms render, " + elapsedMs(dbg_t0, System.nanoTime()) + "ms total, queue left " + renderQueue.size());
                     }
                     synchronized(lock) {
                         rendered.setFlag(tile.tileOrdinalX(), tile.tileOrdinalY(), true);
@@ -1061,6 +1078,10 @@ public class MapManager {
                 if (c.z > maxz) maxz = c.z;
             }
             return new double[] { minx*16, minz*16, (maxx+1)*16, (maxz+1)*16 };
+        }
+
+        private long elapsedMs(long t0, long t1) {
+            return (t1 - t0) / 1000000L;
         }
     }
 
@@ -1335,6 +1356,7 @@ public class MapManager {
         hdmapman.loadHDPerspectives(core);
         hdmapman.loadHDLightings(core);
         parallelrendercnt = configuration.getInteger("parallelrendercnt", 0);
+        renderdebug = configuration.getBoolean("render-debug", false);
         progressinterval = configuration.getInteger("progressloginterval", 100);
         if(progressinterval < 100) progressinterval = 100;
         saverestorepending = configuration.getBoolean("saverestorepending", true);
