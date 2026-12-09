@@ -110,6 +110,10 @@ public class MapStorageResourceHandler extends AbstractHandler {
         	return;
         }
         if (tr == null) {
+            /* Tile missing (or unreadable): serve the blank placeholder, but request an
+             * on-demand render so the viewer's map fills in instead of staying gray */
+            if (core.mapManager != null)
+                core.mapManager.requestTileRender(tile);
             response.setContentType("image/png");
             response.setIntHeader("Content-Length", blankpng.length);
             OutputStream os = response.getOutputStream();

@@ -916,6 +916,13 @@ public class MapManager {
                 skipTile = storedTileIds.contains(tileId);
             }
 
+            if (renderdebug && cache.isEmpty()) {
+                /* Empty chunk cache: all required chunks are missing (not generated or not
+                 * loadable) - the tile is silently abandoned, which looks like the renderer
+                 * 'doing nothing' while the map shows gray. Make it visible. */
+                Log.info("RenderDebug: tile (" + tile.tileOrdinalX() + "," + tile.tileOrdinalY() + ") world '" + world.getName() + "' - no chunk data available (" + requiredChunks.size() + " chunks missing) - tile skipped");
+            }
+
             if(tile0 != null) {    /* Single tile? */
                 if(cache.isEmpty() == false) {
                     if (skipTile) {
@@ -1269,6 +1276,25 @@ public class MapManager {
         	if (enterexitperiod > 0) {
         		scheduleDelayedJob(this, enterexitperiod);
         	}
+        }
+    }
+
+    /* On-demand render request: a web client asked for a tile that is not (or no longer)
+     * in storage - we just served it a blank placeholder. Enqueue the base tile for
+     * rendering right away, so the area the viewer is looking at fills in without waiting
+     * for touch/invalidation processing (which batches with up to 30s lag). Deduplication
+     * happens in the queue itself (MapTile equality), and zoomed-out tiles are left to
+     * the zoom-out processing. */
+    public void requestTileRender(MapStorageTile st) {
+        if ((st == null) || (st.world == null) || (st.map == null) || (st.zoom != 0))
+            return;
+        DynmapWorld w = st.world;
+        if (w.isLoaded() == false)
+            return;
+        List<MapTile> tiles = new ArrayList<MapTile>();
+        st.map.addMapTiles(tiles, w, st.x, st.y);
+        for (MapTile mt : tiles) {
+            tileQueue.push(mt);
         }
     }
 

@@ -40,6 +40,18 @@ directory; intermediates land in `forge-1.12.2/build/`.
   carries `view` (client's current view rect → render prioritization for what viewers look at) and
   `rendering` (tiles currently being rendered → pulsing overlay rectangles on the map). Full renders
   are ordered in rings from the world origin (`RenderTileQueue` in MapManager).
+- **Update-render pacing is event-driven, not interval-based**: `AsynchronousQueue` (the update
+  tile queue) dequeues as fast as `tiles-rendered-at-once` in-flight single-tile jobs allow — there
+  is deliberately NO fixed inter-dequeue sleep anymore (the old `renderinterval` pacing trickled
+  tiles out ~1/second even with a backlog). Concurrency is bounded by `tiles-rendered-at-once`
+  (pendinglimit) and the blocking queue take; each tile's chunk cache fetch is a sync round-trip
+  to the server thread (`createMapChunkCache`), which is the real throughput ceiling.
+  **On-demand rendering**: when `MapStorageResourceHandler` serves a blank placeholder because a
+  base tile is missing, it calls `MapManager.requestTileRender()` to enqueue that tile immediately
+  — so areas the web viewer is looking at fill in without waiting for touch/invalidation batching
+  (which lags up to 30s via `MapTypeState`'s pending→active cycle). `render-debug: true` also logs
+  tiles abandoned for missing chunk data ("no chunk data available"), which otherwise look like
+  silent stalls.
 - **Access transformer location matters**: FML 1.12.2 (`ModAccessTransformer.addJar`) only looks
   for `FMLAT`-referenced cfg files under `META-INF/` inside the jar (the manifest value is a
   space-separated list of file names). `dynmap_at.cfg` must therefore exist at

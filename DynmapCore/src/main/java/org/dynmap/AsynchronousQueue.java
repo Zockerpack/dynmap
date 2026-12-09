@@ -133,10 +133,12 @@ public class AsynchronousQueue<T> {
                 	}
                     handler.handle(t);
                 }
-                if(set.size() >= accelDequeueThresh)
-                    sleep(accelDequeueTime);
-                else
-                    sleep(dequeueTime);
+                /* No fixed inter-dequeue sleep: the dequeue rate is governed by the
+                 * pendingcnt gate above (bounded by 'tiles-rendered-at-once' in-flight
+                 * jobs) and by the blocking take() while the queue is empty. A fixed
+                 * sleep here (the old renderinterval/accelerateinterval pacing) starved
+                 * the backlog: tiles that render in tens of milliseconds were trickled
+                 * out one per interval, which made the map fill in at ~1 tile/second. */
             }
 
         } catch (Exception ex) {
