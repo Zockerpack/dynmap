@@ -1,5 +1,9 @@
 package org.dynmap.web;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
 import java.util.Map;
 import java.util.UUID;
@@ -16,6 +20,7 @@ import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.server.WebSocketServer;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
+import org.slf4j.Logger;
 
 /**
  * WebSocket server that pushes world updates to web clients in real time,
@@ -51,6 +56,83 @@ public class DynmapWebSocketServer extends WebSocketServer {
         super(addr);
         this.core = core;
         setDaemon(true);
+        installDynmapLogger();
+    }
+
+    /* Java-WebSocket logs all server failures through slf4j. The game ships no slf4j binding,
+     * so the shaded slf4j-api runs as a NOP logger and silently swallows everything (a failed
+     * bind would leave the server dead with no trace). Install a proxy logger that routes all
+     * levels into Dynmap's log instead. */
+    private void installDynmapLogger() {
+        try {
+            final Logger proxy = (Logger) Proxy.newProxyInstance(Logger.class.getClassLoader(),
+                    new Class<?>[] { Logger.class }, new InvocationHandler() {
+                @Override
+                public Object invoke(Object p, Method m, Object[] args) {
+                    String name = m.getName();
+                    if (name.equals("toString"))
+                        return "DynmapWebSocketLogger";
+                    if (name.equals("hashCode"))
+                        return Integer.valueOf(System.identityHashCode(p));
+                    if (name.equals("equals"))
+                        return Boolean.valueOf(p == ((args != null) && (args.length > 0) ? args[0] : null));
+                    if (name.equals("isErrorEnabled") || name.equals("isWarnEnabled") || name.equals("isInfoEnabled"))
+                        return Boolean.TRUE;
+                    if (name.startsWith("is") && (m.getReturnType() == Boolean.TYPE))
+                        return Boolean.FALSE;
+                    String msg = ((args != null) && (args.length > 0) && (args[0] != null)) ? args[0].toString() : "";
+                    Throwable t = ((args != null) && (args.length > 1) && (args[args.length - 1] instanceof Throwable))
+                            ? (Throwable) args[args.length - 1] : null;
+                    if (name.equals("error")) {
+                        Log.severe("[WebSocket] " + msg + ((t != null) ? (" - " + t.toString()) : ""));
+                        if (t != null)
+                            t.printStackTrace();
+                    }
+                    else if (name.equals("warn")) {
+                        Log.warning("[WebSocket] " + msg + ((t != null) ? (" - " + t.toString()) : ""));
+                    }
+                    else if (name.equals("info")) {
+                        Log.info("[WebSocket] " + msg);
+                    }
+                    else if (name.equals("debug") || name.equals("trace")) {
+                        Log.verboseinfo("[WebSocket] " + msg);
+                    }
+                    if (m.getReturnType() == Logger.class)
+                        return p;
+                    return null;
+                }
+            });
+            for (Class<?> c = getClass(); c != null; c = c.getSuperclass()) {
+                try {
+                    Field f = c.getDeclaredField("log");
+                    f.setAccessible(true);
+                    f.set(this, proxy);    /* instance-final fields are writable via reflection on Java 8 */
+                    Log.verboseinfo("Installed Dynmap logger into " + c.getName() + ".log");
+                }
+                catch (NoSuchFieldException e) {
+                    /* no log field at this level - keep walking up the hierarchy */
+                }
+                catch (Exception e) {
+                    Log.warning("Could not install Dynmap WebSocket logger into " + c.getName() + ": " + e.toString());
+                }
+            }
+        }
+        catch (Throwable t) {
+            Log.warning("Could not install Dynmap WebSocket logger: " + t.toString());
+        }
+    }
+
+    @Override
+    public void run() {
+        Log.info("WebSocket server thread starting");
+        try {
+            super.run();
+            Log.info("WebSocket server thread finished");
+        }
+        catch (Throwable t) {
+            Log.severe("WebSocket server thread died: " + t.toString());
+            t.printStackTrace();
+        }
     }
 
     /* --- Connection tokens (single use, short-lived) --- */
