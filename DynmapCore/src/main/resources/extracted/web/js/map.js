@@ -390,6 +390,8 @@ DynMap.prototype = {
 		}
 
 		if (me.maptype) {
+			if (me.maptype.clearTileRequests)
+				me.maptype.clearTileRequests();
 			me.map.removeLayer(me.maptype);
 		}
 

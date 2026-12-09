@@ -52,6 +52,11 @@ directory; intermediates land in `forge-1.12.2/build/`.
   (which lags up to 30s via `MapTypeState`'s pending→active cycle). `render-debug: true` also logs
   tiles abandoned for missing chunk data ("no chunk data available"), which otherwise look like
   silent stalls.
+- **Tile request overlay (client-side)**: `DynmapTileLayer.createTile` (dynmaputils.js) marks every
+  tile image request with a blue dashed rectangle (`noteTileRequest`; bounds derived from the
+  Leaflet tile coords via the map CRS - no dynmap tile-name math), removed on load/error or by a
+  5s TTL; `clearTileRequests()` runs on map/world switch (map.js `selectMapAndPan`). Complements
+  the server-pushed orange `rendering` feedback: blue = requested, orange = being rendered.
 - **Access transformer location matters**: FML 1.12.2 (`ModAccessTransformer.addJar`) only looks
   for `FMLAT`-referenced cfg files under `META-INF/` inside the jar (the manifest value is a
   space-separated list of file names). `dynmap_at.cfg` must therefore exist at

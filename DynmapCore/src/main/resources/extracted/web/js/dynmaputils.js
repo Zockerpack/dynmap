@@ -85,6 +85,8 @@ var DynmapTileLayer = L.TileLayer.extend({
 		this._cachedTileUrls = {};
 		this._loadQueue = [];
 		this._loadingTiles = [];
+		this._reqOverlay = null;
+		this._reqTiles = {};
 	},
 
 	createTile: function(coords, done) {
@@ -102,12 +104,18 @@ var DynmapTileLayer = L.TileLayer.extend({
   		tile.tileName = this.getTileName(coords);
   		this._namedTiles[tile.tileName] = tile;
 
+		//Dynmap - visualize this tile request on the map
+		this.noteTileRequest(tile.tileName, coords);
+
 		tile.onload = function() {
 			me._tileOnLoad(done, tile);
 
 			//Dynmap - Update load queue
 			me._loadingTiles.splice(me._loadingTiles.indexOf(tile), 1);
 			me._tickLoadQueue();
+
+			//Dynmap - request finished: drop its marker rectangle
+			me.removeTileRequest(tile.tileName);
 		};
 
 		tile.onerror = function() {
@@ -116,6 +124,9 @@ var DynmapTileLayer = L.TileLayer.extend({
 			//Dynmap - Update load queue
 			me._loadingTiles.splice(me._loadingTiles.indexOf(tile), 1);
 			me._tickLoadQueue();
+
+			//Dynmap - request finished: drop its marker rectangle
+			me.removeTileRequest(tile.tileName);
 		};
 
 		//Dynmap - Queue for loading
@@ -235,6 +246,67 @@ var DynmapTileLayer = L.TileLayer.extend({
 			this._loadQueue.push(tile);
 			this._tickLoadQueue();
 		}
+	},
+	/* Visualize tile requests: mark each tile this layer asks the server for with a
+	 * blue dashed rectangle. Removed when the image loads or errors, or by TTL if
+	 * the tile element is discarded during rapid pans (no load/error event then). */
+	noteTileRequest: function(name, coords) {
+		if (!this._map || !coords)
+			return;
+		var me = this,
+			ts = this.getTileSize(),
+			crs = this._map.options.crs;
+		var ne = crs.pointToLatLng(L.point((coords.x + 1) * ts.x, coords.y * ts.y), coords.z),
+			sw = crs.pointToLatLng(L.point(coords.x * ts.x, (coords.y + 1) * ts.y), coords.z);
+		if (!ne || !sw)
+			return;
+		if (!this._reqOverlay) {
+			this._reqOverlay = L.layerGroup().addTo(this._map);
+		}
+		var old = this._reqTiles[name];
+		if (old) {
+			clearTimeout(old.timer);
+			this._reqOverlay.removeLayer(old.rect);
+		}
+		var rect = L.rectangle(L.latLngBounds(sw, ne), {
+			color: '#2196f3',
+			weight: 1,
+			dashArray: '4 4',
+			fillColor: '#2196f3',
+			fillOpacity: 0.15,
+			interactive: false,
+			className: 'dynmap-request-tile'
+		}).addTo(this._reqOverlay);
+		var timer = setTimeout(function() { me.removeTileRequest(name); }, 5000);
+		this._reqTiles[name] = { rect: rect, timer: timer };
+		/* Hard cap: rapid panning can discard tiles without load/error events -
+		 * the TTL handles those, but keep a limit on the marker count */
+		var cnt = 0;
+		for (var n in this._reqTiles) cnt++;
+		if (cnt > 400)
+			this.clearTileRequests();
+	},
+	removeTileRequest: function(name) {
+		var t = this._reqTiles[name];
+		if (t) {
+			delete this._reqTiles[name];
+			clearTimeout(t.timer);
+			if (this._reqOverlay)
+				this._reqOverlay.removeLayer(t.rect);
+		}
+	},
+	clearTileRequests: function() {
+		for (var name in this._reqTiles) {
+			var t = this._reqTiles[name];
+			clearTimeout(t.timer);
+			if (this._reqOverlay)
+				this._reqOverlay.removeLayer(t.rect);
+		}
+		this._reqTiles = {};
+		if (this._reqOverlay && this._map) {
+			this._map.removeLayer(this._reqOverlay);
+		}
+		this._reqOverlay = null;
 	},
 
 	// Some helper functions.
