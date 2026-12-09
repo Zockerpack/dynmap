@@ -175,6 +175,9 @@ DynMap.prototype = {
 			L.control.zoom({ position: 'bottomright' }).addTo(map);
 		}
 
+		// Overlay layer for live render feedback (tiles being rendered right now)
+		me.renderLayer = L.layerGroup().addTo(me.map);
+
 		map.on('zoomend', function() {
 			$(me).trigger('zoomchanged');
 		});
@@ -614,7 +617,22 @@ DynMap.prototype = {
 		var me = this;
 		me.websocket = null;
 		me.wsRetryDelay = 1000;
-		$(me).on('worldchanged', function() { me.wsResubscribe(); });
+		$(me).on('worldchanged', function() {
+			me.wsResubscribe();
+			if (me.renderLayer)
+				me.renderLayer.clearLayers();
+		});
+		/* Report view changes (debounced) so rendering is prioritized for
+		 * whatever the viewer is currently looking at */
+		var viewtimer = null;
+		me.map.on('moveend zoomend', function() {
+			if (viewtimer != null)
+				clearTimeout(viewtimer);
+			viewtimer = setTimeout(function() {
+				viewtimer = null;
+				me.reportCurrentView();
+			}, 500);
+		});
 
 		function wsFailed() {
 			me.missedupdates++;
@@ -637,6 +655,7 @@ DynMap.prototype = {
 					me.missedupdates = 0;
 					me.alertbox.hide();
 					me.wsSendSubscribe(tok.token);
+					me.reportCurrentView();
 				};
 				ws.onmessage = function(evt) {
 					var upd = null;
@@ -646,7 +665,12 @@ DynMap.prototype = {
 					catch (e) {
 						return;
 					}
-					me.processUpdate(upd);
+					if (upd.action == 'rendering') {
+						me.updateRenderFeedback(upd);
+					}
+					else {
+						me.processUpdate(upd);
+					}
 				};
 				ws.onclose = function() {
 					if (me.websocket == ws)
@@ -672,7 +696,54 @@ DynMap.prototype = {
 			return; /* subscription will happen on (re)open */
 		$.getJSON(me.formatUrl('wstoken', {}), function(tok) {
 			me.wsSendSubscribe(tok.token);
+			me.reportCurrentView();
 		});
+	},
+	/* Report the current view (world-space rect) to the server, so tile rendering
+	 * is prioritized for the area the viewer is actually looking at */
+	reportCurrentView: function() {
+		var me = this;
+		if (!me.websocket || (me.websocket.readyState != 1) || !me.world || !me.maptype)
+			return;
+		var b = me.map.getBounds();
+		if (!b)
+			return;
+		var proj = me.maptype.getProjection();
+		var sw = proj.fromLatLngToLocation(b.getSouthWest(), 64);
+		var ne = proj.fromLatLngToLocation(b.getNorthEast(), 64);
+		if (!sw || !ne)
+			return;
+		me.websocket.send(JSON.stringify({
+			action: 'view',
+			world: me.world.name,
+			minx: Math.min(sw.x, ne.x),
+			maxx: Math.max(sw.x, ne.x),
+			minz: Math.min(sw.z, ne.z),
+			maxz: Math.max(sw.z, ne.z)
+		}));
+	},
+	/* Live render feedback: highlight the tiles currently being rendered */
+	updateRenderFeedback: function(upd) {
+		var me = this;
+		if (!me.renderLayer)
+			return;
+		me.renderLayer.clearLayers();
+		if (upd.world != me.world.name)
+			return;
+		var tiles = upd.tiles || [];
+		for (var i = 0; i < tiles.length; i++) {
+			var t = tiles[i];
+			var c1 = me.maptype.getProjection().fromLocationToLatLng({ x: t[0], y: 64, z: t[1] });
+			var c2 = me.maptype.getProjection().fromLocationToLatLng({ x: t[2], y: 64, z: t[3] });
+			L.rectangle(L.latLngBounds(c1, c2), {
+				color: '#ff9800',
+				weight: 2,
+				fillColor: '#ff9800',
+				fillOpacity: 0.25,
+				interactive: false,
+				className: 'dynmap-render-tile'
+			}).addTo(me.renderLayer);
+		}
 	},
 	getTileUrl: function(tileName) {
 		var me = this;

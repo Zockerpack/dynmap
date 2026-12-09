@@ -720,6 +720,20 @@
     background: rgba(255,255,255,0.3);
 }
 
+/*******************
+ * Render feedback overlay (tiles being rendered right now)
+ */
+
+.dynmap-render-tile {
+    animation: dynmap-render-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes dynmap-render-pulse {
+    0% { fill-opacity: 0.12; }
+    50% { fill-opacity: 0.35; }
+    100% { fill-opacity: 0.12; }
+}
+
 .leaflet-popup {
 	color: black;
 }

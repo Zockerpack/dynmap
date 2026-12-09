@@ -5,6 +5,8 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,6 +20,7 @@ import org.dynmap.servlet.LoginServlet;
 import org.java_websocket.WebSocket;
 import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.server.WebSocketServer;
+import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 import org.slf4j.Logger;
@@ -36,6 +39,7 @@ public class DynmapWebSocketServer extends WebSocketServer {
         String user = null;      /* null = guest (no/invalid token) */
         String world = null;
         long lastTs = 0;
+        double[] view = null;    /* current view rect of this client [minx,minz,maxx,maxz] (world space) */
     }
     private static class TokenEntry {
         final String user;
@@ -173,7 +177,9 @@ public class DynmapWebSocketServer extends WebSocketServer {
     }
     @Override
     public void onClose(WebSocket conn, int code, String reason, boolean remote) {
-        connections.remove(conn);
+        ClientConnection cc = connections.remove(conn);
+        if ((cc != null) && (cc.view != null))
+            updateWorldViews(cc.world);
     }
     @Override
     public void onError(WebSocket conn, Exception ex) {
@@ -195,14 +201,69 @@ public class DynmapWebSocketServer extends WebSocketServer {
                     cc.world = world;
                     cc.lastTs = (since instanceof Number) ? ((Number) since).longValue() : 0;
                     pushWorldUpdate(world, cc);   /* Send current state right away */
+                    updateWorldViews(cc.world);   /* pick up any view rect already reported */
+                }
+            }
+            else if ("view".equals(action)) {
+                Object minx = msg.get("minx"), minz = msg.get("minz"), maxx = msg.get("maxx"), maxz = msg.get("maxz");
+                if ((minx instanceof Number) && (minz instanceof Number) && (maxx instanceof Number) && (maxz instanceof Number)) {
+                    cc.view = new double[] { ((Number) minx).doubleValue(), ((Number) minz).doubleValue(),
+                            ((Number) maxx).doubleValue(), ((Number) maxz).doubleValue() };
+                    updateWorldViews(cc.world);
                 }
             }
             else if ("unsubscribe".equals(action)) {
+                if (cc.view != null) {
+                    updateWorldViews(cc.world);
+                    cc.view = null;
+                }
                 cc.world = null;
             }
         }
         catch (Exception e) {
             Log.verboseinfo("Bad WebSocket message: " + e.toString());
+        }
+    }
+
+    /* --- Render feedback + view prioritization --- */
+
+    /* Rebuild the set of view rects for a world from all its subscribed connections
+     * and hand it to the MapManager (render prioritization) */
+    private void updateWorldViews(String worldName) {
+        if ((core.mapManager == null) || (worldName == null))
+            return;
+        List<double[]> views = new ArrayList<double[]>();
+        for (ClientConnection cc : connections.values()) {
+            if (worldName.equals(cc.world) && (cc.view != null))
+                views.add(cc.view);
+        }
+        core.mapManager.setViewerViews(worldName, views);
+    }
+
+    /* Push the set of tiles currently being rendered (world-space rects) to a world's subscribers */
+    public void broadcastRendering(String worldName, List<double[]> rects) {
+        JSONObject msg = new JSONObject();
+        msg.put("action", "rendering");
+        msg.put("world", worldName);
+        JSONArray tiles = new JSONArray();
+        for (double[] r : rects) {
+            JSONArray t = new JSONArray();
+            for (double d : r)
+                t.add(Double.valueOf(d));
+            tiles.add(t);
+        }
+        msg.put("tiles", tiles);
+        String s = msg.toJSONString();
+        for (Map.Entry<WebSocket, ClientConnection> e : connections.entrySet()) {
+            ClientConnection cc = e.getValue();
+            if (worldName.equals(cc.world)) {
+                try {
+                    e.getKey().send(s);
+                }
+                catch (Exception x) {
+                    Log.verboseinfo("WebSocket rendering broadcast failed: " + x.toString());
+                }
+            }
         }
     }
 

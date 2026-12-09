@@ -231,6 +231,10 @@ public class HDMap extends MapType {
         return prefix;
     }
 
+    public int getTilescale() {
+        return tilescale;
+    }
+
     /* Get maps rendered concurrently with this map in this world */
     @Override
     public List<MapType> getMapsSharingRender(DynmapWorld w) {

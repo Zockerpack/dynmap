@@ -4,11 +4,14 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -32,7 +35,9 @@ import org.dynmap.common.DynmapPlayer;
 import org.dynmap.common.DynmapListenerManager.EventType;
 import org.dynmap.debug.Debug;
 import org.dynmap.exporter.OBJExport;
+import org.dynmap.hdmap.HDMap;
 import org.dynmap.hdmap.HDMapManager;
+import org.dynmap.hdmap.HDPerspective;
 import org.dynmap.markers.EnterExitMarker;
 import org.dynmap.markers.EnterExitMarker.EnterExitText;
 import org.dynmap.markers.impl.MarkerAPIImpl;
@@ -44,6 +49,8 @@ import org.dynmap.storage.MapStorageTile;
 import org.dynmap.utils.MapChunkCache;
 import org.dynmap.utils.Polygon;
 import org.dynmap.utils.TileFlags;
+import org.dynmap.utils.Vector3D;
+import org.dynmap.web.DynmapWebSocketServer;
 
 public class MapManager {
     public AsynchronousQueue<MapTile> tileQueue;
@@ -110,6 +117,11 @@ public class MapManager {
     private int zoomout_period = DEFAULT_ZOOMOUT_PERIOD;	/* Zoom-out tile processing period, in seconds */
     /* Which fullrenders are active */
     private HashMap<String, FullWorldRenderState> active_renders = new HashMap<String, FullWorldRenderState>();
+    /* Current view rects of web clients (world space [minx,minz,maxx,maxz]), per world - render prioritization */
+    private final ConcurrentHashMap<String, List<double[]>> viewerViews = new ConcurrentHashMap<String, List<double[]>>();
+    /* Tiles currently being rendered (world-space rects), per world - live render feedback */
+    private final ConcurrentHashMap<String, ConcurrentHashMap<MapTile, double[]>> activeRenderTiles = new ConcurrentHashMap<String, ConcurrentHashMap<MapTile, double[]>>();
+    private final ConcurrentHashMap<String, Long> lastRenderBroadcast = new ConcurrentHashMap<String, Long>();
 
     /* Chunk load performance numbers */
     AtomicInteger chunk_caches_created = new AtomicInteger(0);
@@ -268,6 +280,99 @@ public class MapManager {
     private static final String RENDERTYPE_UPDATERENDER = "Update render";
     
     /* This always runs on render pool threads - no bukkit calls from here */ 
+    /* Render tile queue: tiles come out ordered by distance from the ring center (the
+     * world origin), so full renders spread outward in rings. Tiles inside the current
+     * view of connected web clients are kept in a priority partition that is drained
+     * first, so what viewers are looking at renders ahead of the rings. */
+    private static class RenderTileQueue implements Iterable<MapTile> {
+        private static class Item {
+            final MapTile tile;
+            final long seq;
+            Item(MapTile tile, long seq) {
+                this.tile = tile;
+                this.seq = seq;
+            }
+        }
+        private final Comparator<Item> order = new Comparator<Item>() {
+            public int compare(Item a, Item b) {
+                long da = dist2(a.tile), db = dist2(b.tile);
+                if (da != db)
+                    return (da < db) ? -1 : 1;
+                return (a.seq < b.seq) ? -1 : ((a.seq == b.seq) ? 0 : 1);
+            }
+        };
+        private final PriorityQueue<Item> ring = new PriorityQueue<Item>(11, order);
+        private final PriorityQueue<Item> priority = new PriorityQueue<Item>(11, order);
+        private long seqcnt = 0;
+        private int ringCenterX = 0, ringCenterY = 0;
+        private List<int[]> viewerRects = Collections.emptyList();   /* [minTx,maxTx,minTy,maxTy] in tile ordinals */
+
+        private long dist2(MapTile t) {
+            long dx = t.tileOrdinalX() - ringCenterX;
+            long dy = t.tileOrdinalY() - ringCenterY;
+            return dx*dx + dy*dy;
+        }
+        public synchronized void setRingCenter(int tx, int ty) {
+            ringCenterX = tx;
+            ringCenterY = ty;
+        }
+        public synchronized void setViewerRects(List<int[]> rects) {
+            viewerRects = rects;
+        }
+        private boolean inViewerView(MapTile t) {
+            int tx = t.tileOrdinalX(), ty = t.tileOrdinalY();
+            for (int[] r : viewerRects) {
+                if ((tx >= r[0]) && (tx <= r[1]) && (ty >= r[2]) && (ty <= r[3]))
+                    return true;
+            }
+            return false;
+        }
+        public synchronized void add(MapTile t) {
+            Item it = new Item(t, seqcnt++);
+            if (inViewerView(t))
+                priority.add(it);
+            else
+                ring.add(it);
+        }
+        public synchronized MapTile pollFirst() {
+            Item it = priority.isEmpty() ? ring.poll() : priority.poll();
+            return (it != null) ? it.tile : null;
+        }
+        /* Retry path: re-insert (the tile is re-ordered by the queue rules) */
+        public synchronized void push(MapTile t) {
+            add(t);
+        }
+        public synchronized boolean isEmpty() {
+            return ring.isEmpty() && priority.isEmpty();
+        }
+        /* Re-partition all queued tiles against the current viewer view / ring center */
+        public synchronized void repartition() {
+            ArrayList<Item> all = new ArrayList<Item>();
+            while (!ring.isEmpty())
+                all.add(ring.poll());
+            while (!priority.isEmpty())
+                all.add(priority.poll());
+            for (Item it : all) {
+                if (inViewerView(it.tile))
+                    priority.add(it);
+                else
+                    ring.add(it);
+            }
+        }
+        public synchronized Iterator<MapTile> iterator() {
+            ArrayList<Item> all = new ArrayList<Item>();
+            all.addAll(ring);
+            all.addAll(priority);
+            Collections.sort(all, order);
+            final Iterator<Item> it = all.iterator();
+            return new Iterator<MapTile>() {
+                public boolean hasNext() { return it.hasNext(); }
+                public MapTile next() { return it.next().tile; }
+                public void remove() { throw new UnsupportedOperationException(); }
+            };
+        }
+    }
+
     private class FullWorldRenderState implements Runnable {
         DynmapWorld world;    /* Which world are we rendering */
         DynmapLocation loc;        
@@ -275,7 +380,7 @@ public class MapManager {
         MapType map;
         TileFlags found = null;
         TileFlags rendered = null;
-        LinkedList<MapTile> renderQueue = null;
+        RenderTileQueue renderQueue = null;
         MapTile tile0 = null;
         int rendercnt = 0;
         int skipcnt = 0;
@@ -320,7 +425,7 @@ public class MapManager {
             loc = l;
             found = new TileFlags();
             rendered = new TileFlags();
-            renderQueue = new LinkedList<MapTile>();
+            renderQueue = new RenderTileQueue();
             this.sender = sender;
             if(sender instanceof DynmapPlayer)
                 this.player = ((DynmapPlayer)sender).getName();
@@ -378,7 +483,7 @@ public class MapManager {
             sl = n.getStrings("rendered", null);
             if(sl != null)
                 rendered.load(sl);
-            renderQueue = new LinkedList<MapTile>();
+            renderQueue = new RenderTileQueue();
             List<ConfigurationNode> tl = n.getNodes("queue");
             if(tl != null) {
                 for(ConfigurationNode cn : tl) {
@@ -609,6 +714,7 @@ public class MapManager {
                         return;
                     }
                     map = world.maps.get(map_index);
+                    updateViewerRects();
                     List<String> activemaplist = map.getMapNamesSharingRender(world);
                     /* Build active map list */
                     activemaps = "";
@@ -628,8 +734,22 @@ public class MapManager {
                     /* Mark all the concurrently rendering maps rendered */
                     renderedmaps.addAll(map.getMapsSharingRender(world));
 
-                    /* Now, prime the render queue */
+                    /* Now, prime the render queue - centered on the world origin, so tiles
+                     * render in rings spreading outward from (0, 0) */
                     if (map.isReadOnly() == false) {
+                        if (map instanceof HDMap) {
+                            HDMap hdmap = (HDMap)map;
+                            Vector3D mapcoord = new Vector3D();
+                            hdmap.getPerspective().transformWorldToMapCoord(new Vector3D(0, 64, 0), mapcoord);
+                            int tilesz = 128 << hdmap.getTilescale();
+                            renderQueue.setRingCenter((int)Math.floor(mapcoord.x/tilesz), (int)Math.floor(mapcoord.y/tilesz));
+                        }
+                        for (MapTile mt : map.getTiles(world, 0, 64, 0)) {
+                            if (!found.getFlag(mt.tileOrdinalX(), mt.tileOrdinalY())) {
+                                found.setFlag(mt.tileOrdinalX(), mt.tileOrdinalY(), true);
+                                renderQueue.add(mt);
+                            }
+                        }
                         for (MapTile mt : map.getTiles(world, (int)loc.x, (int)loc.y, (int)loc.z)) {
                             if (!found.getFlag(mt.tileOrdinalX(), mt.tileOrdinalY())) {
                                 found.setFlag(mt.tileOrdinalX(), mt.tileOrdinalY(), true);
@@ -794,7 +914,16 @@ public class MapManager {
                     if (skipTile) {
                         skipcnt++;
                     } else {
-                        tile.render(cache, null);
+                        double[] rect = tileWorldRect(requiredChunks);
+                        if (rect != null)
+                            noteRenderTileStart(world, tile, rect);
+                        try {
+                            tile.render(cache, null);
+                        }
+                        finally {
+                            if (rect != null)
+                                noteRenderTileEnd(world, tile);
+                        }
                     }
                 }
             }
@@ -809,7 +938,16 @@ public class MapManager {
                         skipcnt++;
                     } else {
                         long rt0 = System.nanoTime();
-                        upd = tile.render(cache, mapname);
+                        double[] rect = tileWorldRect(requiredChunks);
+                        if (rect != null)
+                            noteRenderTileStart(world, tile, rect);
+                        try {
+                            upd = tile.render(cache, mapname);
+                        }
+                        finally {
+                            if (rect != null)
+                                noteRenderTileEnd(world, tile);
+                        }
                         total_render_ns.addAndGet(System.nanoTime()-rt0);
                         rendercalls.incrementAndGet();
                     }
@@ -877,6 +1015,52 @@ public class MapManager {
             else {
                 Log.info(msg);
             }
+        }
+
+        /* Compute tile-ordinal rects of the current web client views, for the active
+         * map's perspective, and re-partition the render queue accordingly */
+        private void updateViewerRects() {
+            List<int[]> rects = new ArrayList<int[]>();
+            if ((map instanceof HDMap) && (world != null)) {
+                HDMap hdmap = (HDMap)map;
+                int tilesz = 128 << hdmap.getTilescale();
+                HDPerspective persp = hdmap.getPerspective();
+                Vector3D v = new Vector3D();
+                Vector3D m = new Vector3D();
+                for (double[] wr : core.mapManager.getViewerViews(world.getName())) {
+                    double minmx = Double.MAX_VALUE, minmy = Double.MAX_VALUE, maxmx = -Double.MAX_VALUE, maxmy = -Double.MAX_VALUE;
+                    for (int ci = 0; ci < 4; ci++) {
+                        v.x = ((ci & 1) == 0) ? wr[0] : wr[2];
+                        v.y = 64;
+                        v.z = ((ci & 2) == 0) ? wr[1] : wr[3];
+                        persp.transformWorldToMapCoord(v, m);
+                        if (m.x < minmx) minmx = m.x;
+                        if (m.x > maxmx) maxmx = m.x;
+                        if (m.y < minmy) minmy = m.y;
+                        if (m.y > maxmy) maxmy = m.y;
+                    }
+                    rects.add(new int[] { (int)Math.floor(minmx/tilesz), (int)Math.floor(maxmx/tilesz),
+                            (int)Math.floor(minmy/tilesz), (int)Math.floor(maxmy/tilesz) });
+                }
+            }
+            synchronized(renderQueue) {
+                renderQueue.setViewerRects(rects);
+                renderQueue.repartition();
+            }
+        }
+
+        /* World-space rect covered by a tile's required chunks (for render feedback) */
+        private double[] tileWorldRect(List<DynmapChunk> chunks) {
+            if ((chunks == null) || chunks.isEmpty())
+                return null;
+            int minx = Integer.MAX_VALUE, minz = Integer.MAX_VALUE, maxx = Integer.MIN_VALUE, maxz = Integer.MIN_VALUE;
+            for (DynmapChunk c : chunks) {
+                if (c.x < minx) minx = c.x;
+                if (c.z < minz) minz = c.z;
+                if (c.x > maxx) maxx = c.x;
+                if (c.z > maxz) maxz = c.z;
+            }
+            return new double[] { minx*16, minz*16, (maxx+1)*16, (maxz+1)*16 };
         }
     }
 
@@ -1199,6 +1383,67 @@ public class MapManager {
         if(zoomout_period < 5) zoomout_period = 5;
         
         tileQueue.start();
+    }
+
+    /* ---- Web client view tracking (render prioritization) ---- */
+
+    public List<double[]> getViewerViews(String worldName) {
+        List<double[]> l = viewerViews.get(worldName);
+        return (l != null) ? l : Collections.<double[]>emptyList();
+    }
+
+    /* Replace the view rects of a world (called by the WebSocket server when clients
+     * move/zoom, subscribe, or disconnect) - refreshes any active render of the world */
+    public void setViewerViews(String worldName, List<double[]> views) {
+        if ((views == null) || views.isEmpty())
+            viewerViews.remove(worldName);
+        else
+            viewerViews.put(worldName, views);
+        synchronized(lock) {
+            FullWorldRenderState rndr = active_renders.get(worldName);
+            if (rndr != null)
+                rndr.updateViewerRects();
+        }
+    }
+
+    /* ---- Live render feedback ---- */
+
+    void noteRenderTileStart(DynmapWorld w, MapTile tile, double[] rect) {
+        ConcurrentHashMap<MapTile, double[]> m = activeRenderTiles.computeIfAbsent(w.getName(),
+                new java.util.function.Function<String, ConcurrentHashMap<MapTile, double[]>>() {
+            public ConcurrentHashMap<MapTile, double[]> apply(String k) {
+                return new ConcurrentHashMap<MapTile, double[]>();
+            }
+        });
+        m.put(tile, rect);
+        maybeBroadcastRendering(w.getName());
+    }
+
+    void noteRenderTileEnd(DynmapWorld w, MapTile tile) {
+        ConcurrentHashMap<MapTile, double[]> m = activeRenderTiles.get(w.getName());
+        if (m != null) {
+            m.remove(tile);
+            if (m.isEmpty())
+                activeRenderTiles.remove(w.getName());
+        }
+        maybeBroadcastRendering(w.getName());
+    }
+
+    private void maybeBroadcastRendering(String worldName) {
+        long now = System.currentTimeMillis();
+        Long last = lastRenderBroadcast.get(worldName);
+        ConcurrentHashMap<MapTile, double[]> m = activeRenderTiles.get(worldName);
+        boolean empty = (m == null) || m.isEmpty();
+        if ((!empty) && (last != null) && ((now - last) < 250))
+            return;    /* rate-limited; the empty state is always broadcast (clears clients) */
+        lastRenderBroadcast.put(worldName, now);
+        DynmapWebSocketServer ws = core.getUpdateWebSocketServer();
+        if (ws == null)
+            return;
+        List<double[]> rects = new ArrayList<double[]>();
+        if (m != null)
+            rects.addAll(m.values());
+        ws.broadcastRendering(worldName, rects);
     }
 
     void renderFullWorld(DynmapLocation l, DynmapCommandSender sender, String mapname, boolean update, boolean resume) {

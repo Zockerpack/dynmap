@@ -36,7 +36,10 @@ directory; intermediates land in `forge-1.12.2/build/`.
   is shared by both paths). map.js: `startWebSocket()`/`processUpdate()`; polling remains as fallback
   when `websocketport <= 0`. Chat messages are delivered **event-driven**: `MapManager.pushUpdate`
   requests a coalesced immediate flush (`InternalClientUpdateComponent.requestFlushUpdates()`,
-  scheduled on the server thread next tick) instead of waiting for the cycle.
+  scheduled on the server thread next tick) instead of waiting for the cycle. The WS protocol also
+  carries `view` (client's current view rect → render prioritization for what viewers look at) and
+  `rendering` (tiles currently being rendered → pulsing overlay rectangles on the map). Full renders
+  are ordered in rings from the world origin (`RenderTileQueue` in MapManager).
 - **Access transformer location matters**: FML 1.12.2 (`ModAccessTransformer.addJar`) only looks
   for `FMLAT`-referenced cfg files under `META-INF/` inside the jar (the manifest value is a
   space-separated list of file names). `dynmap_at.cfg` must therefore exist at
