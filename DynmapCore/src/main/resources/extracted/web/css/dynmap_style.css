@@ -61,6 +61,7 @@
     padding: 0 0 6px 0;
     max-height: 32vh;
     overflow-y: auto;
+    overflow-x: hidden;
 }
 
 .leaflet-control-layers {
@@ -148,6 +149,9 @@
 .playerlist li a {
     outline: none;
     text-decoration: none;
+
+    word-wrap: break-word;
+    overflow-wrap: break-word;
 }
 
 .alertbox,
@@ -375,6 +379,8 @@
     display: inline-block;
     float: left;
     width: 100%;
+
+    box-sizing: border-box;
 
     padding: 4px 0;
     border: 3px solid transparent;
