@@ -66,10 +66,7 @@ DynMap.prototype = {
 	playerfield: null,
 	layercontrol: undefined,
 	
-	sidebarSections: [],
-	
 	nogui: false,
-	nocompass: false,
 	
 	formatUrl: function(name, options) {
 		var url = this.options.url[name];
@@ -122,10 +119,6 @@ DynMap.prototype = {
 		if(urlarg != "") {
 			me.nogui = (urlarg == 'true');
 		}
-		urlarg = me.getParameterByName('nocompass');
-		if(urlarg != "") {
-			me.nocompass = (urlarg == 'true');
-		}
 	},
 	initialize: function() {
 		var me = this;
@@ -166,11 +159,6 @@ DynMap.prototype = {
 		if(initfollowplayer != "")
 			me.initfollow = initfollowplayer;
 
-		// Derive the state of the sidebar based on the URL parameter.
-		var sidebaropen = me.getParameterByName('sidebaropened');
-		if(sidebaropen == 'false' || sidebaropen == 'true' || sidebaropen == 'pinned')
-			me.options.sidebaropened = sidebaropen;
-
 		var map = this.map = new L.Map(mapContainer.get(0), {
 			zoom: me.options.defaultzoom,
 			center: new L.LatLng(0, 0),
@@ -190,39 +178,31 @@ DynMap.prototype = {
 			me.followPlayer(null);
 		});*/
 
-		// Sidebar
+		// Sidebar - always visible
 		var panel;
 		var sidebar;
-		var pinbutton;
 		var nopanel = (me.getParameterByName('nopanel') == 'true') || me.nogui;
 
-		var pincls = 'pinned';
-		if(me.options.sidebaropened == 'false')
-			pincls = '';
 		sidebar = me.sidebar = $('<div/>')
-			.addClass('sidebar ' + pincls);
+			.addClass('sidebar');
 
 		panel = me.sidebarPanel = $('<div/>')
 			.addClass('panel')
 			.appendTo(sidebar);
 
-		if(me.options.sidebaropened != 'true') { // false or pinned
-			// Pin button.
-			pinbutton = $('<div/>')
-				.addClass('pin')
-				.click(function() {
-					sidebar.toggleClass('pinned');
-				})
-				.appendTo(panel);
-		}
-		
 		if(!nopanel)
 			sidebar.appendTo(container);
 
-		var worldsSection = SidebarUtils.createListSection(me.options['msg-maptypes']);
-		me.worldlist = worldsSection.content.addClass('worldlist');
-		worldsSection.section.appendTo(panel);
-		me.sidebarSections.push(worldsSection);
+		var worldsSection = $('<div/>')
+			.addClass('sidepanel worldspanel');
+		$('<div/>')
+			.addClass('sidepanel-title')
+			.text(me.options['msg-maptypes'])
+			.appendTo(worldsSection);
+		me.worldlist = $('<ul/>')
+			.addClass('worldlist list')
+			.appendTo(worldsSection);
+		worldsSection.appendTo(panel);
 
         var maplists = {};
 		var worldsadded = {};
@@ -291,37 +271,16 @@ DynMap.prototype = {
 			}
 		});
 		
-		var playersSection = SidebarUtils.createListSection(me.options['msg-players']);
-		me.playerlist = playersSection.content.addClass('playerlist');
-		playersSection.section.appendTo(panel);
-		me.playerfield = playersSection.legend;
-		me.sidebarSections.push(playersSection);
-		
-		function upd() {
-			me.updateSidebarHeight();
-		}
-		$(window).resize(upd);
-		$(dynmap).bind('playeradded playerremoved', upd);
-		upd();
-		
-		// The Compass
-		if ((!me.nogui) && (!me.nocompass)) {
-			var compass = $('<div/>').
-				addClass('compass');
-			if(L.Browser.mobile)
-				compass.addClass('mobilecompass');
-			
-			compass.appendTo(container);
-		}
-		
-		if(me.options.sidebaropened != 'true') {
-			var hitbar = $('<div/>')
-			.addClass('hitbar')
-			.click(function() {
-				sidebar.toggleClass('pinned');
-			})
-			.appendTo(panel);
-		}
+		var playersSection = $('<div/>')
+			.addClass('sidepanel playerspanel');
+		me.playerfield = $('<div/>')
+			.addClass('sidepanel-title')
+			.text(me.options['msg-players'])
+			.appendTo(playersSection);
+		me.playerlist = $('<ul/>')
+			.addClass('playerlist list')
+			.appendTo(playersSection);
+		playersSection.appendTo(panel);
 
 		var alertbox = me.alertbox = $('<div/>')
 			.addClass('alertbox')
@@ -396,91 +355,6 @@ DynMap.prototype = {
 			}, 15000);
 		}
 	},
-	updateSidebarHeight: function () {
-		var me = this;
-		
-		var minContentHeight = 24;
-		
-		var minSectionsHeight = 0;
-		var sectionsHeight = 0;
-		var sectionsHeightWithScrollButtons = 0;
-		var resizeableContentHeight = 0;
-		// indexes of sections that do not benefit from resizing
-		// because the content size is smaller when shown fully than when shown with scrolling arrows
-		var nonResizeableSections = [];
-		
-		// collect size information about all the sections
-		$.each(me.sidebarSections, function (i, section) {
-			var legend = section.legend.outerHeight(true);
-			var content = section.content.scrollHeight();
-			var up = section.upBtn.outerHeight(true);
-			var down = section.downBtn.outerHeight(true);
-			var sectionPadding = section.section.outerHeight(true) - section.section.height();
-			
-			var sHeight = legend + content + sectionPadding;
-			
-			sectionsHeight += sHeight;
-			minSectionsHeight += legend + sectionPadding;
-			sectionsHeightWithScrollButtons += sHeight;
-			
-			if (content < up + down + minContentHeight) {
-				nonResizeableSections.push(i);
-				minSectionsHeight += content;
-			}
-			else {
-				resizeableContentHeight += content;
-				sectionsHeightWithScrollButtons += up + down;
-				minSectionsHeight += up + down + minContentHeight;
-			}
-		});
-		var sidebarHeight = me.sidebar.height();
-		
-		// if sidebar is too small, start reducing content size
-		if (sectionsHeight > sidebarHeight && sidebarHeight > minSectionsHeight) {
-			var missingHeight = sectionsHeightWithScrollButtons - sidebarHeight;
-			
-			$.each(me.sidebarSections, function (i, section) {
-				if ($.inArray(i, nonResizeableSections) > -1) {
-					section.upBtn.hide();
-					section.downBtn.hide();
-					section.content.height('auto');
-					return;
-				}
-				
-				section.upBtn.show();
-				section.downBtn.show();
-				
-				var contentHeight = section.content.scrollHeight();
-				// longer sections get resized more aggressively than shorted ones
-				var proportionalMissingHeight =
-					missingHeight
-					* (contentHeight / resizeableContentHeight);
-				section.content.height(contentHeight - proportionalMissingHeight);
-			});
-		}
-		else {
-			$.each(me.sidebarSections, function (i, section) {
-				section.upBtn.hide();
-				section.downBtn.hide();
-				section.content.height('auto');
-			});
-		}
-		
-		if (sidebarHeight < minSectionsHeight) {
-			// screen size makes sidebar smaller than least usable height
-			// fallback to scrollable sidebar
-			me.sidebar.css({
-				'overflow-y': 'scroll',
-				'overflow-x': 'hidden'
-			});
-		}
-		else {
-			me.sidebar.css({
-				'overflow-y': '',
-				'overflow-x': ''
-			});
-		}
-	},
 	getProjection: function() { return this.maptype.getProjection(); },
 	selectMapAndPan: function(map, location, completed) {
 		if (!map) { throw "Cannot select map " + map; }
@@ -491,13 +365,6 @@ DynMap.prototype = {
 		}
 		$(me).trigger('mapchanging');
 		var mapWorld = map.options.world;
-		var compass = $('.compass');
-		if (me.maptype) {
-			compass.removeClass('compass_' + me.maptype.options.compassview)
-				.removeClass('compass_' + me.maptype.options.name);
-		}
-		compass.addClass('compass_' + map.options.compassview)
-			.addClass('compass_' + map.options.name);
 		var worldChanged = me.world !== map.options.world;
 		var projectionChanged = (me.maptype && me.maptype.getProjection()) !== (map && map.projection);
 
@@ -1056,10 +923,7 @@ DynMap.prototype = {
 			_update: function() {
 				if (!this._map) return;
 				var c = this._container;
-				var cls = 'loginbutton';
-				if(me.options.sidebaropened != 'false') {
-					cls = 'loginbutton pinnedloginbutton';
-				}
+				var cls = 'loginbutton pinnedloginbutton';
 				if (me.options.loggedin) {
 					c = $('<button/>').addClass(cls).click(function(event) {
 						$.ajax({

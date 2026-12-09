@@ -8,14 +8,14 @@ html {
 body {
     height: 100%;
 
-    font-family: sans-serif;
-    font-size: 11px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 12px;
 
     color: #fff;
     background: #000;
 
     margin: 0px;
-    padding: 0px ;
+    padding: 0px;
 }
 
 /* Chat Balloons */
@@ -31,11 +31,8 @@ body {
     position: absolute;
 }
 
-.dynmap .sidebar {
-    width: 200px; /* original width 200px */
-    margin-right: -203px; /* original margin 203px, sidebar width +2xborder 1px +1px to hide */
-}
+/* The sidebar is always visible */
 
-.dynmap .hitbar {
-    right: 200px; /* width of sidebar */
+.dynmap .sidebar {
+    width: 220px;
 }

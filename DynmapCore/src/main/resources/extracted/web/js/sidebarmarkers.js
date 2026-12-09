@@ -17,10 +17,10 @@ componentconstructors['sidebarmarkers'] = function(dynmap, configuration) {
 	}
 	
 	function initSection() {
-		me.markersSection = SidebarUtils.createListSection(cfg.title);
-		me.markersList = me.markersSection.content.addClass('markerslist');
-		dynmap.sidebarPanel.find('fieldset:eq(0)').after(me.markersSection.section);
-		dynmap.sidebarSections.push(me.markersSection);
+		me.markersSection = $('<div/>').addClass('sidepanel markerspanel');
+		$('<div/>').addClass('sidepanel-title').text(cfg.title).appendTo(me.markersSection);
+		me.markersList = $('<ul/>').addClass('markerslist list').appendTo(me.markersSection);
+		dynmap.sidebarPanel.find('.worldspanel').after(me.markersSection);
 	}
 	
 	function updateMarkers(markersets) {
@@ -68,6 +68,5 @@ componentconstructors['sidebarmarkers'] = function(dynmap, configuration) {
 		});
 		
 		me.markersList.append(sets);
-		dynmap.updateSidebarHeight();
 	}
 };

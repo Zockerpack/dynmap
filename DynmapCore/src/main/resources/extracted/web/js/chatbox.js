@@ -1,8 +1,11 @@
 componentconstructors['chatbox'] = function(dynmap, configuration) {
 	var me = this;
-	
+
 	if(dynmap.getBoolParameterByName("hidechat"))
 		return;
+
+	var maxMessages = 100;	/* bound on the kept message history */
+
 	var chat = $('<div/>')
 		.addClass('chat')
 		.appendTo(dynmap.options.container);
@@ -10,104 +13,94 @@ componentconstructors['chatbox'] = function(dynmap, configuration) {
 		.addClass('messagelist')
 		.appendTo(chat);
 
-	if (configuration.visiblelines) {
-		messagelist.css('max-height', configuration.visiblelines + 'em');
-	}
-	else {
-		messagelist.css('max-height', '6em');
-	}	
-
-	if (configuration.scrollback) {
-		messagelist.addClass('scrollback')
-			.click( function() { $(this).hide(); } );		 
+	var chatinput = null;
+	function sendMessage() {
+		if(chatinput && (chatinput.val() != '')) {
+			$(dynmap).trigger('sendchat', [chatinput.val()]);
+			chatinput.val('');
+		}
 	}
 
 	if (dynmap.options.allowwebchat) {
-	  if(dynmap.options.loggedin || !dynmap.options['webchat-requires-login']) {
-		var chatinput = $('<input/>')
-			.addClass('chatinput')
-			.attr({
-				id: 'chatinput',
-				type: 'text',
-				value: '',
-				maxlength: dynmap.options.chatlengthlimit
-			})
-			.keydown(function(event) {
-				if (event.keyCode == '13') {
-					event.preventDefault();
-					if(chatinput.val() != '') {
-						$(dynmap).trigger('sendchat', [chatinput.val()]);
-						chatinput.val('');
+		if(dynmap.options.loggedin || !dynmap.options['webchat-requires-login']) {
+			var inputrow = $('<div/>')
+				.addClass('chatinputrow')
+				.appendTo(chat);
+			chatinput = $('<input/>')
+				.addClass('chatinput')
+				.attr({
+					id: 'chatinput',
+					type: 'text',
+					placeholder: 'Send a message...',
+					maxlength: dynmap.options.chatlengthlimit
+				})
+				.keydown(function(event) {
+					if (event.keyCode == '13') {
+						event.preventDefault();
+						sendMessage();
 					}
-				}
-			});
-		if(configuration.sendbutton) {
-			var chatbutton = $('<button/>').addClass('chatsendbutton').click(function(event) {
-			  if(chatinput.val() != '') {
-				$(dynmap).trigger('sendchat', [chatinput.val()]);
-				chatinput.val('');
-			  }
-			}).text("+").appendTo(chat);
+				})
+				.appendTo(inputrow);
+			$('<button/>')
+				.addClass('chatsendbutton')
+				.click(function(event) {
+					sendMessage();
+				})
+				.text('Send')
+				.appendTo(inputrow);
 		}
-		chatinput.appendTo(chat);
-		if (configuration.scrollback) {
-			chatinput.click(function(){ 
-				var m = $('.messagelist');
-				m.show().scrollTop(m.scrollHeight());
-			});
+		else {
+			var login = $('<button/>').addClass('loginbutton').click(function(event) {
+				window.location = 'login.html';
+			}).text(dynmap.options['msg-chatrequireslogin']).appendTo(chat);
 		}
-	  }
-	  else {
-	  	var login = $('<button/>').addClass('loginbutton').click(function(event) {
-	  		window.location = 'login.html';
-	  	}).text(dynmap.options['msg-chatrequireslogin']).appendTo(chat);
-	  }
 	}
-	
+
 	var addrow = function(row) {
-		if (configuration.scrollback) {
-			var c = messagelist.children();
-			c.slice(0, Math.max(0, c.length-configuration.scrollback)).each(function(index, elem){ $(elem).remove(); });
-		} else {
-			setTimeout(function() { row.remove(); }, (configuration.messagettl * 1000));
-		}
 		messagelist.append(row);
-		messagelist.show();
-		messagelist.scrollTop(messagelist.scrollHeight());
+		/* keep the history bounded */
+		var children = messagelist.children();
+		if (children.length > maxMessages) {
+			children.slice(0, children.length - maxMessages).remove();
+		}
+		/* follow new messages, unless the user scrolled up */
+		var distFromBottom = messagelist.scrollHeight() - messagelist.scrollTop() - messagelist.clientHeight();
+		if (distFromBottom < 40) {
+			messagelist.scrollTop(messagelist.scrollHeight());
+		}
 	};
-	
+
 	$(dynmap).bind('playerjoin', function(event, playername) {
 		if ((dynmap.options.joinmessage.length > 0) && (playername.length > 0)) {
 			addrow($('<div/>')
-				.addClass('messagerow')
+				.addClass('messagerow joinleave')
 				.append(dynmap.options.joinmessage.replace('%playername%', playername))
 				);
 		}
 		else if ((dynmap.options['msg-hiddennamejoin'].length > 0) && (playername.length == 0)) {
 			addrow($('<div/>')
-				.addClass('messagerow')
+				.addClass('messagerow joinleave')
 				.append(dynmap.options['msg-hiddennamejoin'])
 				);
 		}
 	});
-	
+
 	$(dynmap).bind('playerquit', function(event, playername) {
 		if ((dynmap.options.quitmessage.length > 0) && (playername.length > 0)) {
 			addrow($('<div/>')
-				.addClass('messagerow')
+				.addClass('messagerow joinleave')
 				.append(dynmap.options.quitmessage.replace('%playername%', playername))
 				);
 		}
 		else if ((dynmap.options['msg-hiddennamequit'].length > 0) && (playername.length == 0)) {
 			addrow($('<div/>')
-				.addClass('messagerow')
+				.addClass('messagerow joinleave')
 				.append(dynmap.options['msg-hiddennamequit'])
 				);
 		}
 	});
-	
+
 	$(dynmap).bind('chat', function(event, message) {
-		var playerName = message.name;
 		var playerAccount = message.account;
 		var messageRow = $('<div/>')
 			.addClass('messagerow');
@@ -126,23 +119,23 @@ componentconstructors['chatbox'] = function(dynmap, configuration) {
 
 		var playerChannelContainer = '';
 		if (message.channel) {
-			playerChannelContainer = $('<span/>').addClass('messagetext')
+			playerChannelContainer = $('<span/>').addClass('messagetext channel')
 			.text('[' + message.channel + '] ')
 			.appendTo(messageRow);
 		}
-			
+
 		if (message.source === 'player' && configuration.showworld && playerAccount) {
 			var playerWorldContainer = $('<span/>')
-			 .addClass('messagetext')
-			 .text('['+dynmap.players[playerAccount].location.world.name+']')
-			 .appendTo(messageRow);
+				.addClass('messagetext world')
+				.text('['+dynmap.players[playerAccount].location.world.name+']')
+				.appendTo(messageRow);
 		}
 
 		var playerNameContainer = '';
 		if(message.name) {
-			playerNameContainer = $('<span/>').addClass('messagetext').append(' '+message.name+': ');
+			playerNameContainer = $('<span/>').addClass('messagetext name').append(message.name + ': ');
 		}
-		
+
 		var playerMessageContainer = $('<span/>')
 			.addClass('messagetext')
 			.text(chat_encoder(message));

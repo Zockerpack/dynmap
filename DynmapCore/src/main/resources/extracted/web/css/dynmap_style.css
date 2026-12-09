@@ -42,18 +42,25 @@
 
 
 /*******************
- * fieldset and legend styles
+ * Sidebar panel styles
  */
 
-.dynmap fieldset {
-    border: none;
-    border-top: 1px solid rgba(196,196,196,0.4);
+.dynmap .sidepanel {
+    border-bottom: 1px solid rgba(255,255,255,0.15);
 }
 
-.dynmap legend {
-    padding: 8px 4px;
+.dynmap .sidepanel-title {
+    padding: 8px 10px 4px 10px;
     font-weight: bold;
-	color: #fff;
+    color: #fff;
+}
+
+.dynmap .sidepanel .list {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 6px 0;
+    max-height: 32vh;
+    overflow-y: auto;
 }
 
 .leaflet-control-layers {
@@ -161,7 +168,7 @@
 }
 
 /*******************
- * sidebar panels
+ * Sidebar (always visible)
  */
 
 .dynmap .sidebar {
@@ -179,95 +186,14 @@
     background: rgba(0,0,0,0.6);
     color: #fff;
 
-    border-left: 1px solid rgba(0,0,0,0.5);
+    border-left: 1px solid rgba(255,255,255,0.15);
+
+    overflow-y: auto;
 }
 
-.dynmap .hitbar {
-
-    display: block;
-    position: absolute;
-    z-index: 110;
-
-    top: 0px;
-
-    height: 100%;
-    width: 16px;
-
-    text-align: center;
-
-    background: url(../images/sidebar_hint.png) rgb(0,0,0);
-    background: url(../images/sidebar_hint.png) rgba(0,0,0,0.6);
-    background-repeat: no-repeat;
-    background-position:center;
-
-    border: 1px solid rgba(0,0,0,0.5);
+.dynmap .sidebar .panel {
+    padding-bottom: 8px;
 }
-
-/* magic and metrics */
-
-/* The following only applies to desktops, not to mobile devices */
-@media screen and (min-device-width: 640px) {
-    .dynmap .sidebar {
-        -moz-transition: all 0.6s ease-in-out;
-        -webkit-transition: all 0.6s ease-in-out;
-        -o-transition: all 0.6s ease-in-out;
-        transition: all 0.6s ease-in-out;
-    }
-
-    .dynmap .hitbar {
-        -moz-transition: all 0.6s ease-in-out;
-        -webkit-transition: all 0.6s ease-in-out;
-        -o-transition: all 0.6s ease-in-out;
-        transition: all 0.6s ease-in-out;
-    }
-
-    .dynmap .sidebar:hover {
-        margin-right: 0px;
-    }
-
-    .dynmap .sidebar < .hitbar:hover {
-        margin-right: 0px;
-    }
-
-    .dynmap .sidebar:hover .hitbar {
-        right: -120px;
-    }
-}
-
-.dynmap .sidebar.pinned {
-    margin-right: 0px;
-}
-
-.dynmap .sidebar.pinned .hitbar {
-    right: -120px;
-}
-
-/* pinning */
-
-.dynmap .sidebar .panel > .pin {
-    position: absolute;
-
-    right: 8px;
-    top: 7px;
-
-    width: 16px;
-    height: 16px;
-
-    background-image: url(../images/window_close.png);
-}
-
-.dynmap .sidebar .panel > .pin:hover {
-    background-image: url(../images/window_pinned_hover.png);
-}
-
-.dynmap .sidebar.pinned .panel > .pin:hover {
-    background-image: url(../images/window_close_hover.png);
-}
-
-.dynmap .sidebar.pinned .panel > .pin {
-    background-image: url(../images/window_pinned.png);
-}
-
 
 /*******************
  * Sidebar clock style
@@ -513,71 +439,6 @@
 }
 
 /*******************
- * Playerlist Scrolling
- */
-
-.panel .scrollup {
-    border: 1px solid rgba(64,64,64,0.6);
-	background: url(../images/scrollup.png) rgba(32,32,32,0.6);
-
-	margin-bottom: 4px;
-
-    -moz-border-radius: 2px;
-    -webkit-border-radius: 2px;
-    -o-border-radius: 2px;
-	border-radius: 2px;
-}
-
-.panel .scrolldown {
-    border: 1px solid rgba(64,64,64,0.6);
-	background: url(../images/scrolldown.png) rgba(32,32,32,0.6);
-
-	margin-top: 4px;
-
-    -moz-border-radius: 2px;
-    -webkit-border-radius: 2px;
-    -o-border-radius: 2px;
-	border-radius: 2px;
-}
-
-.panel .scrollup:hover, .panel .scrolldown:hover {
-    border: 1px solid rgba(128,128,128,0.6);
-	background: url(../images/scrollup.png) rgba(64,64,64,0.6);
-}
-
-.panel .scrollup:active, .panel .scrolldown:active {
-    border: 1px solid rgba(255,255,255,0.5);
-	background: url(../images/scrollup.png) rgba(128,128,128,0.5);
-}
-
-.panel .scrolldown:hover {
-    border: 1px solid rgba(128,128,128,0.6);
-	background: url(../images/scrolldown.png) rgba(64,64,64,0.6);
-}
-
-.panel .scrolldown:active {
-    border: 1px solid rgba(255,255,255,0.5);
-	background: url(../images/scrolldown.png) rgba(128,128,128,0.5);
-}
-
-.panel .scrollup, .panel .scrollup:active, .panel .scrollup:hover,
-.panel .scrolldown, .panel .scrolldown:active, .panel .scrolldown:hover {
-	height: 18px;
-	width: 100%;
-
-	background-repeat: no-repeat;
-	background-position: center;
-}
-
-.sidebar .list {
-	overflow:hidden;
-}
-
-.sidebar .content {
-	min-height: 24px;
-}
-
-/*******************
  * players on the map
  */
 
@@ -746,169 +607,111 @@
 
 
 /*******************
- * Compass
- */
-
-.compass, .compass_NE, .compass_SE, .compass_NW, .compass_SW {
-    display: block;
-    position: absolute;
-    z-index: 10;
-    top: 20px;
-    right: 32px;
-    height: 84px;
-    width: 83px;
-    background-repeat: no-repeat;
-}
-
-.compass, .compass_SE {
-    background-image: url(../images/compass.png);
-}
-
-.compass_NE {
-    background-image: url(../images/compass_NE.png);
-}
-
-.compass_NW {
-    background-image: url(../images/compass_NW.png);
-}
-
-.compass_SW {
-    background-image: url(../images/compass_SW.png);
-}
-
-.compass_flat, .compass_N, .compass_E, .compass_W, .compass_S {
-	top: 10px;
-	right: 21px;
-
-	height: 105px;
-	width: 105px;
-}
-
-.compass_flat, .compass_S {
-	background-image: url(../images/compass_flat.png);
-}
-
-.compass_N {
-	background-image: url(../images/compass_N.png);
-}
-
-.compass_E {
-	background-image: url(../images/compass_E.png);
-}
-
-.compass_W {
-	background-image: url(../images/compass_W.png);
-}
-
-.mobilecompass {
-    top: 5px;
-    right: 10px;
-	height: 42px;
-	width: 42px;
-	background-size: cover;
-}
-
-/*******************
  * Chat
  */
 
 .chat {
-	position: absolute;
-	bottom: 0px;
-	left: 32px;
-    z-index:50;
+    position: absolute;
+    bottom: 0px;
+    left: 10px;
+    z-index: 50;
 
-    border-color: rgba(0,0,0,0.5);
+    width: 380px;
+    max-width: 60vw;
+
     background: rgba(0,0,0,0.6);
+    color: #fff;
 
-    border-style: solid;
-    border-width: 1px 1px 0px 1px;
+    border: 1px solid rgba(255,255,255,0.15);
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
 
-    -moz-border-radius: 3px 3px 0px 0px;
-    -webkit-border-radius: 3px 3px 0px 0px;
-    -o-border-radius: 3px 3px 0px 0px;
-    border-radius: 3px 3px 0px 0px;
-
-    margin-left: 10px;
+    display: flex;
+    flex-direction: column;
 }
 
-.chatinput {
-    position: absolute;
-	width: 608px;
-	height: 16px;
-    bottom: 8px;
-	outline: none;
-	color: #fff;
-	background-color: #000000;
-
-	border: 0px;
-	background: rgba(0, 0, 0, 0.6);
-	background-image: url(../images/chat_cursor.png);
-	background-repeat: no-repeat;
-	background-position: 1px center;
-
-	margin: 4px;
-	padding: 1px 1px 1px 15px;
+.chat .messagelist {
+    overflow-y: auto;
+    padding: 6px 8px;
+    max-height: 30vh;
+    min-height: 72px;
 }
 
-.chatsendbutton {
-    background-color: #bbb;
+.chat .messagerow {
+    color: #fff;
+    padding: 1px 0;
+    word-wrap: break-word;
 }
 
-.loginbutton {
-    position: absolute;
-	bottom: 0px;
-	right: 4px;
-	color: #000;
-	font-family: sans-serif;
-	font-size: 11px;
-	border: 1px solid rgba(128,128,128,0.6);
-	background-color: #bbb;
-	border-style: solid;
-	padding: 2px;
-	-moz-border-radius: 5px;
-	border-radius: 5px;
-	cursor: pointer;
-	margin: 0;
+.chat .messagerow.joinleave {
+    color: rgba(255,255,255,0.7);
+    font-style: italic;
 }
 
-.messagelist {
-	color: white;
-	overflow: hidden;
-
-	width: 622px;
-	max-height: 6em;
-
-	margin: 4px 4px 0px 4px;
-	padding: 1px;
+.chat .messageicon {
+    position: relative;
+    top: 2px;
+    margin-right: 3px;
 }
 
-.scrollback:hover {
-	overflow-y: auto !important;
+.chat .messagetext {
+    position: relative;
 }
 
-
-.messagerow {
-	position: relative;
-	max-height: 200px;
-
-	left: 0px;
-	bottom: 0px;
-
-	color: #fff;
-	font-weight: bold;
+.chat .messagetext.name {
+    font-weight: bold;
 }
 
-.messageicon {
-	position: relative;
-	top: 1px;
-	left: 0px;
+.chat .messagetext.channel, .chat .messagetext.world {
+    color: rgba(255,255,255,0.7);
 }
 
-.messagetext {
-	position: relative;
-	top: -3px;
-	left: 0px;
+.chat .chatinputrow {
+    display: flex;
+    border-top: 1px solid rgba(255,255,255,0.15);
+}
+
+.chat .chatinput {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: rgba(0,0,0,0.4);
+    color: #fff;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-family: inherit;
+}
+
+.chat .chatsendbutton {
+    flex: 0 0 auto;
+    border: none;
+    outline: none;
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+    padding: 8px 14px;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.chat .chatsendbutton:hover {
+    background: rgba(255,255,255,0.3);
+}
+
+.chat .loginbutton {
+    border: none;
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    width: 100%;
+}
+
+.chat .loginbutton:hover {
+    background: rgba(255,255,255,0.3);
 }
 
 .leaflet-popup {
@@ -1266,5 +1069,5 @@ div.statusmessage {
 }
 
 .pinnedloginbutton {
-	margin-right: 201px;
+	margin-right: 221px;
 }
