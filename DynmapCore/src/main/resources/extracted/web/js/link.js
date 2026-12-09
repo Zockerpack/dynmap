@@ -1,7 +1,7 @@
 componentconstructors['link'] = function(dynmap, configuration) {
 
   var dynmapLink = L.Control.extend({
-		options: { position: 'topright' },
+		options: { position: 'topleft' },
 
 	onAdd: function(map) {
 		this._map = map;

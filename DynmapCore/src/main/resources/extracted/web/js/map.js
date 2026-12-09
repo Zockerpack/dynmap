@@ -163,12 +163,17 @@ DynMap.prototype = {
 			zoom: me.options.defaultzoom,
 			center: new L.LatLng(0, 0),
 			zoomAnimation: true,
-			zoomControl: !me.nogui,
+			zoomControl: false,
 			attributionControl: false,
 			crs: L.CRS.Simple,
 			worldCopyJump: false
 		});
 		window.map = map; // Placate Leaflet need for top-level 'map'....
+
+		// Zoom control at bottom-right (offset clear of the sidebar via CSS)
+		if (!me.nogui) {
+			L.control.zoom({ position: 'bottomright' }).addTo(map);
+		}
 
 		map.on('zoomend', function() {
 			$(me).trigger('zoomchanged');
@@ -923,7 +928,7 @@ DynMap.prototype = {
 			_update: function() {
 				if (!this._map) return;
 				var c = this._container;
-				var cls = 'loginbutton pinnedloginbutton';
+				var cls = 'loginbutton';
 				if (me.options.loggedin) {
 					c = $('<button/>').addClass(cls).click(function(event) {
 						$.ajax({
