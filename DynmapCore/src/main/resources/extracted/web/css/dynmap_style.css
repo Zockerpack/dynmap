@@ -788,18 +788,18 @@
 }
 
 .dynmap .coord-control {
-	color: #fff;
+	color: #000;
 
-	border: 1px solid rgba(255,255,255,0.15);
-	background-color: rgba(0,0,0,0.6);
+	border: 1px solid rgba(128,128,128,0.6);
+	background-color: #eee;
 	border-style: solid;
 
-	padding: 8px 12px;
-	min-width: 110px;
+	padding: 5px 10px;
+	min-width: 100px;
 	font-size: 13px;
 	line-height: 1.4;
-	-moz-border-radius: 6px;
-	border-radius: 6px;
+	-moz-border-radius: 5px;
+	border-radius: 5px;
 }
 
 .dynmap .coord-control-noy {
@@ -1078,5 +1078,5 @@ div.statusmessage {
 
 /* keep bottom-right controls (zoom, login) clear of the always-visible sidebar */
 .dynmap .leaflet-bottom.leaflet-right {
-	margin-right: 221px;
+	right: 221px;
 }
